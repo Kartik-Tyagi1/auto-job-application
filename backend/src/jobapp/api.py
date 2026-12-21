@@ -3,28 +3,155 @@
 from __future__ import annotations
 
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
-from . import db, pipeline
-from .config import REPO_ROOT, get_settings
-from .profile import load_profile
+from . import db, pipeline, users
+from .config import REPO_ROOT, current_user, get_settings
+from .profile import load_profile, parse_profile
 from .scoring import rank_value
 from .tailoring import TailoredApplication
 
-app = FastAPI(title="Job Application Automation")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    users.migrate_single_user_layout()
+    yield
+
+
+app = FastAPI(title="Job Application Automation", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+USER_HEADER = "X-Jobapp-User"
+
+
+@app.middleware("http")
+async def _select_user(request: Request, call_next):
+    """Every /api call except /api/users acts as the user named in the X-Jobapp-User header
+    (or ?user= for links such as PDF previews)."""
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/users"):
+        user = request.headers.get(USER_HEADER) or request.query_params.get("user")
+        if not user or not users.user_exists(user):
+            return JSONResponse({"detail": "Choose a user first."}, status_code=400)
+        token = current_user.set(user)
+        try:
+            return await call_next(request)
+        finally:
+            current_user.reset(token)
+    return await call_next(request)
+
+
+def _profile_or_400():
+    try:
+        return load_profile()
+    except FileNotFoundError as exc:
+        raise HTTPException(400, "This user has no profile yet. Set one up in the Profile tab.") from exc
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(400, f"This user's profile has an error: {exc}") from exc
+
+
+# --- Users ---------------------------------------------------------------------------
+
+
+@app.get("/api/users")
+def list_users() -> list[dict[str, Any]]:
+    return users.list_users()
+
+
+class NewUser(BaseModel):
+    name: str
+
+
+@app.post("/api/users")
+def create_user(body: NewUser) -> dict[str, Any]:
+    try:
+        return users.create_user(body.name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.patch("/api/users/{user_id}")
+def rename_user(user_id: str, body: NewUser) -> dict[str, Any]:
+    if not users.user_exists(user_id):
+        raise HTTPException(404, "No such user")
+    return users.rename_user(user_id, body.name)
+
+
+@app.delete("/api/users/{user_id}")
+def delete_user(user_id: str) -> dict[str, bool]:
+    if not users.user_exists(user_id):
+        raise HTTPException(404, "No such user")
+    if pipeline.run_in_progress():
+        raise HTTPException(409, "Wait for the current run to finish first.")
+    users.delete_user(user_id)
+    return {"deleted": True}
+
+
+# --- Profile -------------------------------------------------------------------------
+
+
+@app.get("/api/profile")
+def get_profile() -> dict[str, Any]:
+    path = get_settings().profile_path
+    if not path.exists():
+        example = REPO_ROOT / "data" / "profile.example.yaml"
+        return {"exists": False, "yaml": example.read_text() if example.exists() else "", "error": None}
+    text = path.read_text()
+    try:
+        parse_profile(text)
+        error = None
+    except Exception as exc:  # noqa: BLE001
+        error = str(exc)
+    return {"exists": True, "yaml": text, "error": error}
+
+
+class ProfileText(BaseModel):
+    yaml: str
+
+
+@app.put("/api/profile")
+def save_profile(body: ProfileText) -> dict[str, Any]:
+    try:
+        parse_profile(body.yaml)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"Not saved: {exc}") from exc
+    path = get_settings().profile_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body.yaml)
+    return get_profile()
+
+
+@app.post("/api/profile/from-resume")
+def profile_from_resume(files: list[UploadFile] = File(...), notes: str = Form("")) -> dict[str, Any]:
+    """Draft a profile from resume PDFs. The draft is returned for review, not saved."""
+    if not get_settings().has_api_key:
+        raise HTTPException(400, "Add ANTHROPIC_API_KEY to .env first.")
+    pdfs = []
+    for upload in files:
+        data = upload.file.read()
+        if not data.startswith(b"%PDF"):
+            raise HTTPException(400, f"{upload.filename} isn't a PDF.")
+        pdfs.append((upload.filename or "resume.pdf", data))
+    from .profile_builder import build_profile
+
+    text, usage = build_profile(pdfs, notes)
+    resumes = get_settings().user_dir / "resumes"
+    resumes.mkdir(parents=True, exist_ok=True)
+    for filename, data in pdfs:
+        (resumes / Path(filename).name).write_bytes(data)
+    return {"yaml": text, "usage": usage}
 
 LIST_COLUMNS = (
     "id, company, category, ats, title, location, remote, url, apply_url, posted_at, first_seen, "
@@ -42,7 +169,18 @@ def _job_or_404(conn, job_id: int) -> dict[str, Any]:
 @app.get("/api/config")
 def config() -> dict[str, Any]:
     settings = get_settings()
+    tracks: dict[str, str] = {}
+    preferred = None
+    try:
+        profile = load_profile()
+        tracks = {name: profile.track_label(name) for name in profile.tracks}
+        preferred = profile.search.preferred_track
+    except Exception:  # noqa: BLE001 - missing or invalid profile: the dashboard shows why
+        pass
     return {
+        "user": settings.user,
+        "tracks": tracks,
+        "preferred_track": preferred,
         "apply_threshold": settings.apply_threshold,
         "tailor_threshold": settings.tailor_threshold,
         "scoring_model": settings.scoring_model,
@@ -135,7 +273,11 @@ def list_jobs(
     with db.connect() as conn:
         rows = conn.execute(f"SELECT {LIST_COLUMNS} FROM jobs {where}", params).fetchall()
     jobs = [db.row_to_dict(r) for r in rows]
-    jobs.sort(key=lambda j: (rank_value(j["score"], j["track"]), j["first_seen"]), reverse=True)
+    try:
+        preferred = load_profile().search.preferred_track
+    except Exception:  # noqa: BLE001
+        preferred = None
+    jobs.sort(key=lambda j: (rank_value(j["score"], j["track"], preferred), j["first_seen"]), reverse=True)
     return jobs
 
 
@@ -165,7 +307,7 @@ def update_job(job_id: int, update: JobUpdate) -> dict[str, Any]:
 def rescore(job_id: int) -> dict[str, Any]:
     with db.connect() as conn:
         job = _job_or_404(conn, job_id)
-    pipeline.score_one(job, load_profile())
+    pipeline.score_one(job, _profile_or_400())
     return job_detail(job_id)
 
 
@@ -173,7 +315,7 @@ def rescore(job_id: int) -> dict[str, Any]:
 def retailor(job_id: int) -> dict[str, Any]:
     with db.connect() as conn:
         job = _job_or_404(conn, job_id)
-    profile = load_profile()
+    profile = _profile_or_400()
     if not job.get("assessment"):
         pipeline.score_one(job, profile)
         job = job_detail(job_id)
@@ -207,15 +349,19 @@ class RunRequest(BaseModel):
 
 @app.post("/api/pipeline/run")
 def start_run(request: RunRequest) -> dict[str, Any]:
-    if pipeline.STATE.running:
+    if pipeline.run_in_progress():
         raise HTTPException(409, "A run is already in progress")
-    threading.Thread(target=pipeline.run_all, args=(tuple(request.stages),), daemon=True).start()
+    _profile_or_400()
+    user = get_settings().user
+    state = pipeline.state_for(user)
+    state.running, state.stage, state.done, state.total = True, request.stages[0], 0, 0
+    threading.Thread(target=pipeline.run_all, args=(tuple(request.stages), user), daemon=True).start()
     return {"started": True}
 
 
 @app.get("/api/pipeline/status")
 def run_status() -> dict[str, Any]:
-    state = pipeline.STATE
+    state = pipeline.state_for()
     return {
         "running": state.running, "stage": state.stage, "done": state.done, "total": state.total,
         "messages": state.messages[-20:], "errors": state.errors[-20:], "usage": state.usage,

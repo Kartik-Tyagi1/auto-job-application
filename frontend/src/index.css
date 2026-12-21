@@ -110,3 +110,22 @@ table.jobs { width: 100%; border-collapse: collapse; background: var(--card); bo
 .quick-copy { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .chip { background: white; color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 3px 10px; font-size: 12px; }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Users and profiles */
+header h1 { margin: 0; }
+.userbar { display: flex; gap: 12px; align-items: center; }
+.userbar select { font-weight: 600; }
+.views { display: flex; gap: 2px; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 12px; flex-wrap: wrap; }
+.onboarding, .people { max-width: 720px; }
+.add-user { display: flex; gap: 8px; align-items: center; }
+.add-user input { width: 260px; }
+.row-actions { text-align: right; white-space: nowrap; }
+.row-actions button { margin-left: 6px; }
+button.danger { background: white; color: var(--low); border-color: #f5b5ae; }
+.profile-cols { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 20px; align-items: start; }
+.draft { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.draft h2 { margin-bottom: 4px; }
+.draft p { margin: 0; }
+.yaml-head { display: flex; justify-content: space-between; align-items: center; }
+.yaml-editor { width: 100%; height: 72vh; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.45; }

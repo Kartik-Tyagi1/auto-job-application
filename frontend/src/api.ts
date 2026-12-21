@@ -78,7 +78,22 @@ export interface JobDetail extends JobSummary {
   updated_at: string
 }
 
+export interface User {
+  id: string
+  name: string
+  has_profile: boolean
+}
+
+export interface ProfileState {
+  exists: boolean
+  yaml: string
+  error: string | null
+}
+
 export interface AppConfig {
+  user: string
+  tracks: Record<string, string>
+  preferred_track: string | null
   apply_threshold: number
   tailor_threshold: number
   scoring_model: string
@@ -106,11 +121,17 @@ export interface RunStatus {
   usage: Record<string, number>
 }
 
+// Every request acts as the user picked in the dashboard.
+let activeUser: string | null = null
+export function setActiveUser(user: string | null) {
+  activeUser = user
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  })
+  const headers: Record<string, string> = {}
+  if (!(init?.body instanceof FormData)) headers['Content-Type'] = 'application/json'
+  if (activeUser) headers['X-Jobapp-User'] = activeUser
+  const response = await fetch(`/api${path}`, { ...init, headers })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
     throw new Error(typeof body.detail === 'string' ? body.detail : `${response.status} ${response.statusText}`)
@@ -119,6 +140,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  users: () => request<User[]>('/users'),
+  addUser: (name: string) => request<User>('/users', { method: 'POST', body: JSON.stringify({ name }) }),
+  renameUser: (id: string, name: string) =>
+    request<User>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteUser: (id: string) => request<{ deleted: boolean }>(`/users/${id}`, { method: 'DELETE' }),
+  profile: () => request<ProfileState>('/profile'),
+  saveProfile: (yaml: string) => request<ProfileState>('/profile', { method: 'PUT', body: JSON.stringify({ yaml }) }),
+  draftProfile: (files: File[], notes: string) => {
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    form.append('notes', notes)
+    return request<{ yaml: string }>('/profile/from-resume', { method: 'POST', body: form })
+  },
   config: () => request<AppConfig>('/config'),
   stats: () => request<Stats>('/stats'),
   quickCopy: () => request<{ label: string; value: string }[]>('/quick-copy'),
@@ -133,5 +167,5 @@ export const api = {
   run: (stages: string[]) => request<{ started: boolean }>('/pipeline/run', { method: 'POST', body: JSON.stringify({ stages }) }),
   runStatus: () => request<RunStatus>('/pipeline/status'),
   pdfUrl: (id: number, kind: 'resume' | 'cover', version?: string | null) =>
-    `/api/jobs/${id}/${kind}.pdf${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+    `/api/jobs/${id}/${kind}.pdf?${new URLSearchParams({ user: activeUser ?? '', v: version ?? '' })}`,
 }

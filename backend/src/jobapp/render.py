@@ -35,12 +35,13 @@ def _css() -> str:
 def resume_html(tailored: TailoredApplication, profile: Profile, track: str) -> str:
     roles = {r.id: r for r in profile.experience}
     projects = {p.id: p for p in profile.projects}
+    variant = profile.tracks.get(track) or profile.tracks[profile.default_track()]
     return _env.get_template("resume.html.j2").render(
         css=_css(),
         contact=profile.contact,
         resume=tailored,
-        skills_heading="Security & Technical Skills" if track == "cybersecurity" else "Technical Skills",
-        projects_heading="Selected Cybersecurity & Secure-Systems Projects" if track == "cybersecurity" else "Selected Engineering Projects",
+        skills_heading=variant.skills_heading,
+        projects_heading=variant.projects_heading,
         experience=[{"role": roles[r.role_id], "bullets": r.bullets} for r in tailored.experience if r.role_id in roles],
         projects=[{"project": projects[p.project_id], "bullets": p.bullets} for p in tailored.projects if p.project_id in projects],
         education=profile.education,

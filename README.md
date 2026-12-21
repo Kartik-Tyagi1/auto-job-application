@@ -1,6 +1,6 @@
 # Auto Job Application
 
-A personal, local job search pipeline. It pulls open roles from company job boards, uses Claude to judge how well each one fits you, and writes a tailored resume and cover letter for the good ones. You review everything in a small dashboard and submit the application yourself.
+A local job search pipeline for one or more people. It pulls open roles from company job boards, uses Claude to judge how well each one fits you, and writes a tailored resume and cover letter for the good ones. You review everything in a small dashboard and submit the application yourself.
 
 ```
 collect ──▶ filter ──▶ score (Opus) ──▶ tailor (Sonnet) ──▶ render PDFs ──▶ review in dashboard
@@ -28,10 +28,12 @@ backend/    Python 3.12 + uv. FastAPI, Anthropic SDK, SQLite, Playwright
     cli.py         `uv run jobapp ...`
 frontend/   React + TypeScript + Vite dashboard
 data/
-  companies.yaml         job boards to check (committed)
+  companies.yaml         job boards to check (committed, shared by everyone)
   profile.example.yaml   profile format (committed)
-  profile.yaml           YOUR facts bank (gitignored)
-  jobapp.db, output/     database and generated PDFs (gitignored)
+  users/<id>/            one folder per person (gitignored)
+    profile.yaml           their facts bank and job filters
+    companies.yaml         optional: their own company list instead of the shared one
+    jobapp.db, output/     their jobs, scores and generated PDFs
 ```
 
 ## Setup
@@ -45,7 +47,19 @@ make setup          # installs everything, creates .env and data/profile.yaml if
 Then:
 
 1. Put your Anthropic API key in `.env` (`ANTHROPIC_API_KEY=...`).
-2. Fill in `data/profile.yaml`. Every resume bullet you've written goes in with an id. The tailoring model can only work from what's in there, so add a bullet before you expect it on a resume.
+2. Start the dashboard (below), add yourself, and open the **Profile** tab. Upload your resume PDF(s) and click **Draft profile with Claude**. Review the draft, especially the `search` section that decides which jobs are collected, then click Save.
+
+Every resume bullet in the profile has an id. The tailoring model can only work from what's in there, so add a bullet before you expect it on a resume.
+
+## Multiple people
+
+Each person gets their own profile, job list, scores and documents under `data/users/<id>/`. Use the picker in the top right of the dashboard to switch between people. The **People** tab adds, renames and removes them. Removing someone permanently deletes their folder.
+
+Profiles aren't tied to any field. Each one defines its own *tracks*, which are named versions of the resume (for example `cybersecurity` and `software_engineering`, or `brand_marketing` and `product_marketing`), plus its own title keywords, locations and excluded employers. The company list in `data/companies.yaml` is shared. To give someone their own list, put a `companies.yaml` in their user folder.
+
+There are no passwords, because everything runs on your own computer.
+
+If you used the single-user version, the first start copies `data/profile.yaml`, `data/jobapp.db` and `data/output/` into `data/users/<your-name>/`. The originals stay in place, so you can delete them once you're happy.
 
 ## Daily use
 
@@ -59,6 +73,9 @@ Click **Run full pipeline** in the dashboard, or use the CLI:
 
 ```bash
 cd backend
+uv run jobapp users list                      # who's set up
+uv run jobapp users add "Name" -r resume.pdf --notes "Brand marketing roles in NYC"
+uv run jobapp --user <id> collect             # every command takes --user (default: first user)
 uv run jobapp collect            # fetch + filter (free)
 uv run jobapp score --limit 20   # score 20 new jobs with Opus
 uv run jobapp tailor             # tailor everything scoring 80 or higher

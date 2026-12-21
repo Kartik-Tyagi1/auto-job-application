@@ -2,19 +2,10 @@
 
 import pytest
 
-from jobapp import config, db, pipeline, scoring, tailoring
+from jobapp import db, pipeline
 from jobapp.scoring import FitAssessment
 
 from .test_tailoring import make
-
-
-@pytest.fixture
-def temp_db(tmp_path, monkeypatch):
-    settings = config.get_settings()
-    patched = config.Settings(**{**settings.__dict__, "db_path": tmp_path / "t.db", "output_dir": tmp_path / "out"})
-    for module in (config, db, pipeline, scoring, tailoring):
-        monkeypatch.setattr(module, "get_settings", lambda: patched)
-    return patched
 
 
 def assessment(score):
@@ -68,7 +59,7 @@ def test_score_range_filter_and_buckets(temp_db):
         for i, score in enumerate([5, 10, 11, 20, 85, 100, None]):
             db.upsert_job(conn, {"source_key": f"gh:acme:{i}", "company": "Acme", "ats": "greenhouse", "title": f"Job {i}"})
             db.update_job(conn, i + 1, score=score)
-    client = TestClient(api.app)
+    client = TestClient(api.app, headers={"X-Jobapp-User": temp_db.user})
     scores = lambda params: sorted(j["score"] for j in client.get("/api/jobs", params=params).json())  # noqa: E731
     assert scores({"min_score": 11, "max_score": 20}) == [11, 20]
     assert scores({"min_score": 0, "max_score": 10}) == [5, 10]
@@ -79,13 +70,12 @@ def test_score_range_filter_and_buckets(temp_db):
     assert stats["score_ranges"]["81"] == 1
 
 
-def test_quick_copy_returns_full_urls(monkeypatch, profile):
+def test_quick_copy_returns_full_urls(temp_db):
     from fastapi.testclient import TestClient
 
     from jobapp import api
 
-    monkeypatch.setattr(api, "load_profile", lambda: profile)
-    items = TestClient(api.app).get("/api/quick-copy").json()
+    items = TestClient(api.app, headers={"X-Jobapp-User": temp_db.user}).get("/api/quick-copy").json()
     assert {"label": "Email", "value": "alex@example.com"} in items
     assert {"label": "LinkedIn", "value": "https://linkedin.com/in/example"} in items
     assert {"label": "GitHub (example)", "value": "https://github.com/example"} in items

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import db
-from .config import get_settings
+from .config import current_user, get_settings
 from .filters import prefilter
 from .llm import LLMError
 from .profile import Profile, load_profile
@@ -46,11 +47,27 @@ class RunState:
             self.usage[key] = self.usage.get(key, 0) + value
 
 
-STATE = RunState()
+_states: dict[str, RunState] = {}
 _run_lock = threading.Lock()
 
 
-def collect(state: RunState = STATE, profile: Profile | None = None) -> dict[str, int]:
+def state_for(user: str | None = None) -> RunState:
+    """Run progress for one user (defaults to the active user)."""
+    user = user or get_settings().user
+    return _states.setdefault(user, RunState())
+
+
+def run_in_progress() -> bool:
+    return _run_lock.locked()
+
+
+def _submit(pool: ThreadPoolExecutor, fn, *args):
+    # Carry the active user into the worker thread.
+    return pool.submit(contextvars.copy_context().run, fn, *args)
+
+
+def collect(state: RunState | None = None, profile: Profile | None = None) -> dict[str, int]:
+    state = state or state_for()
     profile = profile or load_profile()
     companies = load_companies()
     state.stage, state.done, state.total = "collect", 0, len(companies)
@@ -61,7 +78,7 @@ def collect(state: RunState = STATE, profile: Profile | None = None) -> dict[str
             return company, fetch_company_jobs(company, client)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(fetch, c) for c in companies]
+        futures = [_submit(pool, fetch, c) for c in companies]
         for future in as_completed(futures):
             state.done += 1
             try:
@@ -87,7 +104,7 @@ def collect(state: RunState = STATE, profile: Profile | None = None) -> dict[str
 
 def _parallel(items: list[dict[str, Any]], worker: Callable[[dict[str, Any]], None], state: RunState) -> None:
     with ThreadPoolExecutor(max_workers=get_settings().llm_workers) as pool:
-        futures = {pool.submit(worker, item): item for item in items}
+        futures = {_submit(pool, worker, item): item for item in items}
         for future in as_completed(futures):
             state.done += 1
             item = futures[future]
@@ -97,7 +114,8 @@ def _parallel(items: list[dict[str, Any]], worker: Callable[[dict[str, Any]], No
                 state.error(f"{state.stage}: {item['company']} - {item['title']}: {exc}")
 
 
-def score_one(job: dict[str, Any], profile: Profile, state: RunState = STATE) -> FitAssessment:
+def score_one(job: dict[str, Any], profile: Profile, state: RunState | None = None) -> FitAssessment:
+    state = state or state_for()
     assessment, usage = score_job(job, profile)
     state.add_usage(usage)
     with db.connect() as conn:
@@ -111,7 +129,8 @@ def score_one(job: dict[str, Any], profile: Profile, state: RunState = STATE) ->
     return assessment
 
 
-def score(state: RunState = STATE, profile: Profile | None = None, limit: int | None = None) -> int:
+def score(state: RunState | None = None, profile: Profile | None = None, limit: int | None = None) -> int:
+    state = state or state_for()
     profile = profile or load_profile()
     limit = limit or get_settings().max_score_per_run
     with db.connect() as conn:
@@ -125,10 +144,10 @@ def score(state: RunState = STATE, profile: Profile | None = None, limit: int | 
     return len(jobs)
 
 
-def tailor_one(job: dict[str, Any], profile: Profile, state: RunState = STATE) -> None:
+def tailor_one(job: dict[str, Any], profile: Profile, state: RunState | None = None) -> None:
     assessment = FitAssessment.model_validate(job["assessment"])
     tailored, flags, usage = tailor_job(job, assessment, profile)
-    state.add_usage(usage)
+    (state or state_for()).add_usage(usage)
     resume_pdf, cover_pdf = render_application(job, tailored, profile, assessment.track)
     with db.connect() as conn:
         db.update_job(
@@ -143,14 +162,15 @@ def rerender(job: dict[str, Any], profile: Profile | None = None) -> list[dict[s
     """Re-check and re-render after you edit a tailored draft in the dashboard."""
     profile = profile or load_profile()
     tailored, flags = review(TailoredApplication.model_validate(job["tailored"]), profile)
-    resume_pdf, cover_pdf = render_application(job, tailored, profile, job.get("track") or "cybersecurity")
+    resume_pdf, cover_pdf = render_application(job, tailored, profile, job.get("track") or profile.default_track())
     with db.connect() as conn:
         db.update_job(conn, job["id"], tailored=tailored.model_dump(), tailor_flags=flags,
                       resume_pdf=str(resume_pdf), cover_pdf=str(cover_pdf))
     return flags
 
 
-def tailor(state: RunState = STATE, profile: Profile | None = None, limit: int | None = None) -> int:
+def tailor(state: RunState | None = None, profile: Profile | None = None, limit: int | None = None) -> int:
+    state = state or state_for()
     settings = get_settings()
     profile = profile or load_profile()
     limit = limit or settings.max_tailor_per_run
@@ -167,9 +187,15 @@ def tailor(state: RunState = STATE, profile: Profile | None = None, limit: int |
     return len(jobs)
 
 
-def run_all(stages: tuple[str, ...] = ("collect", "score", "tailor"), state: RunState = STATE) -> None:
+def run_all(stages: tuple[str, ...] = ("collect", "score", "tailor"), user: str | None = None) -> None:
+    """Run the pipeline for one user. Only one run (for any user) happens at a time."""
+    if user:
+        current_user.set(user)
+    state = state_for()
     if not _run_lock.acquire(blocking=False):
-        raise RuntimeError("A run is already in progress.")
+        state.error("Another run is already in progress.")
+        state.running = False
+        return
     try:
         state.running, state.errors, state.messages, state.usage = True, [], [], {}
         profile = load_profile()

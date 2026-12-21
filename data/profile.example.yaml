@@ -1,9 +1,12 @@
-# Example profile ("facts bank"). Copy this to data/profile.yaml and replace it with your own.
-# data/profile.yaml is gitignored so your personal details never reach GitHub.
+# Example profile ("facts bank"). The easiest way to make your own is the dashboard:
+# Profile tab -> "Draft from resume". You can also write it by hand in this format.
 #
 # Every resume bullet you've written goes under experience/projects with a unique id.
 # The tailoring model can only select, reorder and reword these bullets; it never sees a
-# blank page. Tag each bullet with the track(s) it suits; omit `tracks` for "both".
+# blank page.
+#
+# `tracks` are named versions of your resume (one per career direction). Tag a bullet with
+# the track(s) it suits; leave `tracks` off for bullets that suit every track.
 
 contact:
   name: Alex Rivera
@@ -18,6 +21,10 @@ cover_letter_notes: >
 
 tracks:
   cybersecurity:
+    label: Cyber
+    description: Application security, product security and detection engineering roles.
+    skills_heading: Security & Technical Skills
+    projects_heading: Selected Security Projects
     headline: Software Engineer | Application Security
     summary: Software engineer with 5 years of experience building secure, access-controlled financial systems.
     skills:
@@ -26,6 +33,10 @@ tracks:
       - label: Cloud
         items: [AWS, Terraform, CloudTrail]
   software_engineering:
+    label: SWE
+    description: Backend and platform software engineering roles.
+    skills_heading: Technical Skills
+    projects_heading: Selected Projects
     headline: Software Engineer | Backend Systems
     summary: Backend engineer with 5 years of experience shipping APIs and data pipelines.
     skills:
@@ -77,6 +88,8 @@ certifications: []
 search:
   preferred_track: cybersecurity
   allow_remote_us: true
+  location_summary: Lives in Jersey City, NJ. On-site or hybrid roles in NY or NJ are fine, as are US-wide remote roles; no relocation.
+  notes: Prefers security roles but is open to backend engineering.
   location_terms: [new york, nyc, ny, brooklyn, new jersey, nj, jersey city, hoboken, newark]
   title_include: [security, appsec, detection, incident response, software engineer, backend, platform engineer]
   title_exclude: [intern, manager, director, sales, account executive]

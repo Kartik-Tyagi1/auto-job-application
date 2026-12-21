@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api } from './api'
-import type { AppConfig, JobDetail, JobSummary, RunStatus, Stats, Tailored } from './api'
+import { api, setActiveUser } from './api'
+import type { AppConfig, JobDetail, JobSummary, RunStatus, Stats, Tailored, User } from './api'
 
-const TRACK_LABEL: Record<string, string> = { cybersecurity: 'Cyber', software_engineering: 'SWE' }
+function trackLabel(config: AppConfig | null, track: string) {
+  return config?.tracks[track] ?? track.replace(/_/g, ' ')
+}
 const STATUS_ACTIONS = ['applied', 'interviewing', 'offer', 'rejected', 'skipped'] as const
 
 // Score range filter values: 'good' (threshold+), 'all', 'unscored', or 'min-max'.
@@ -26,7 +28,7 @@ function scoreClass(score: number | null, threshold: number) {
   return 'score low'
 }
 
-export default function App() {
+function JobsView() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [selected, setSelected] = useState<number | null>(null)
@@ -86,10 +88,9 @@ export default function App() {
   }, [jobs])
 
   return (
-    <div className="app">
-      <header>
+    <>
+      <div className="toolbar">
         <div>
-          <h1>Job Applications</h1>
           {config && (
             <span className="muted">
               Scoring: {config.scoring_model} · Writing: {config.tailoring_model} · Good fit ≥ {config.apply_threshold}
@@ -107,7 +108,7 @@ export default function App() {
             Score + tailor
           </button>
         </div>
-      </header>
+      </div>
 
       <QuickCopy />
 
@@ -115,7 +116,7 @@ export default function App() {
         <div className="banner warn">Add your ANTHROPIC_API_KEY to the .env file in the project root, then restart the server.</div>
       )}
       {config && !config.profile_found && (
-        <div className="banner warn">No data/profile.yaml found. Copy data/profile.example.yaml and fill it in.</div>
+        <div className="banner warn">This person has no profile yet. Open the Profile tab and draft one from their resume.</div>
       )}
       {error && <div className="banner error">{error}</div>}
       {run && (run.running || run.messages.length > 0 || run.errors.length > 0) && <RunPanel run={run} />}
@@ -135,9 +136,12 @@ export default function App() {
           ))}
         </select>
         <select value={filters.track} onChange={(e) => setFilters({ ...filters, track: e.target.value })}>
-          <option value="">Both tracks</option>
-          <option value="cybersecurity">Cybersecurity</option>
-          <option value="software_engineering">Software engineering</option>
+          <option value="">All tracks</option>
+          {Object.entries(config?.tracks ?? {}).map(([name, label]) => (
+            <option key={name} value={name}>
+              {label}
+            </option>
+          ))}
         </select>
         <select value={filters.range} onChange={(e) => setFilters({ ...filters, range: e.target.value })}>
           <option value="good">Good fits ({config?.apply_threshold ?? 80}+)</option>
@@ -177,7 +181,7 @@ export default function App() {
                 <td>
                   <span className={scoreClass(job.score, config?.apply_threshold ?? 80)}>{job.score ?? '–'}</span>
                 </td>
-                <td>{job.track ? <span className={`track ${job.track}`}>{TRACK_LABEL[job.track]}</span> : null}</td>
+                <td>{job.track ? <span className={`track ${job.track}`}>{trackLabel(config, job.track)}</span> : null}</td>
                 <td>
                   <div className="title">{job.title}</div>
                   <div className="muted">{job.company}</div>
@@ -201,7 +205,7 @@ export default function App() {
           <JobPanel key={selected} id={selected} config={config} onClose={() => setSelected(null)} onChange={loadJobs} />
         )}
       </main>
-    </div>
+    </>
   )
 }
 
@@ -348,7 +352,7 @@ function JobPanel(props: { id: number; config: AppConfig; onClose: () => void; o
               <span className={scoreClass(a.score, config.apply_threshold)}>{a.score}</span>
               <div>
                 <strong>
-                  {a.recommendation.toUpperCase()} · {TRACK_LABEL[a.track]} resume · seniority {a.seniority_fit.replace('_', ' ')}
+                  {a.recommendation.toUpperCase()} · {trackLabel(config, a.track)} resume · seniority {a.seniority_fit.replace('_', ' ')}
                 </strong>
                 <p>{a.summary}</p>
                 <p className="muted">
@@ -545,6 +549,299 @@ function Notes({ job, onSave }: { job: JobDetail; onSave: (notes: string) => voi
         onChange={(e) => setNotes(e.target.value)}
         onBlur={() => notes !== (job.notes ?? '') && onSave(notes)}
       />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------
+// Users and profiles
+
+const USER_KEY = 'jobapp.user'
+
+export default function App() {
+  const [users, setUsers] = useState<User[] | null>(null)
+  const [user, setUser] = useState<string | null>(null)
+  const [view, setView] = useState<'jobs' | 'profile' | 'people'>('jobs')
+  const [error, setError] = useState<string | null>(null)
+
+  const loadUsers = useCallback(async (select?: string) => {
+    try {
+      const list = await api.users()
+      setUsers(list)
+      const wanted = select ?? localStorage.getItem(USER_KEY)
+      const next = list.find((u) => u.id === wanted)?.id ?? list[0]?.id ?? null
+      setActiveUser(next)
+      setUser(next)
+      if (next) localStorage.setItem(USER_KEY, next)
+      return list
+    } catch (e) {
+      setError(`Can't reach the API. Is "make api" running? (${(e as Error).message})`)
+      return []
+    }
+  }, [])
+
+  useEffect(() => {
+    loadUsers()
+  }, [loadUsers])
+
+  const switchUser = (id: string) => {
+    setActiveUser(id)
+    localStorage.setItem(USER_KEY, id)
+    setUser(id)
+    const picked = users?.find((u) => u.id === id)
+    setView(picked && !picked.has_profile ? 'profile' : 'jobs')
+  }
+
+  const current = users?.find((u) => u.id === user)
+
+  return (
+    <div className="app">
+      <header>
+        <h1>Job Applications</h1>
+        {users && users.length > 0 && (
+          <div className="userbar">
+            <select value={user ?? ''} onChange={(e) => switchUser(e.target.value)} aria-label="Current user">
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+            <nav className="views">
+              {(['jobs', 'profile', 'people'] as const).map((v) => (
+                <button key={v} className={view === v ? 'tab active' : 'tab'} onClick={() => setView(v)}>
+                  {{ jobs: 'Jobs', profile: 'Profile', people: 'People' }[v]}
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
+      </header>
+      {error && <div className="banner error">{error}</div>}
+
+      {users && users.length === 0 && (
+        <div className="onboarding">
+          <h2>Who's using this?</h2>
+          <p className="muted">Add yourself first. Each person gets their own profile, job list and documents.</p>
+          <AddUser
+            onAdded={async (u) => {
+              await loadUsers(u.id)
+              setView('profile')
+            }}
+          />
+        </div>
+      )}
+
+      {user && view === 'jobs' && <JobsView key={user} />}
+      {user && view === 'profile' && (
+        <ProfileView
+          key={user}
+          name={current?.name ?? user}
+          onSaved={() => loadUsers(user)}
+        />
+      )}
+      {users && users.length > 0 && view === 'people' && (
+        <PeopleView
+          users={users}
+          current={user}
+          onChange={async (select) => {
+            const list = await loadUsers(select)
+            if (select) {
+              setView(list.find((u) => u.id === select)?.has_profile ? 'jobs' : 'profile')
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function AddUser({ onAdded }: { onAdded: (u: User) => void }) {
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const add = async () => {
+    try {
+      onAdded(await api.addUser(name))
+      setName('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <div className="add-user">
+      <input placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && add()} />
+      <button disabled={!name.trim()} onClick={add}>
+        Add person
+      </button>
+      {error && <span className="error-line">{error}</span>}
+    </div>
+  )
+}
+
+function PeopleView({ users, current, onChange }: { users: User[]; current: string | null; onChange: (select?: string) => void }) {
+  const [error, setError] = useState<string | null>(null)
+
+  const remove = async (u: User) => {
+    const typed = window.prompt(
+      `This permanently deletes ${u.name}'s profile, jobs, scores and documents.\n\nType their name to confirm:`,
+    )
+    if (typed?.trim() !== u.name) return
+    try {
+      await api.deleteUser(u.id)
+      onChange(u.id === current ? undefined : current ?? undefined)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  const rename = async (u: User) => {
+    const name = window.prompt('New display name', u.name)
+    if (!name?.trim() || name === u.name) return
+    await api.renameUser(u.id, name).catch((e) => setError(e.message))
+    onChange(current ?? undefined)
+  }
+
+  return (
+    <div className="people">
+      <h2>People</h2>
+      <p className="muted">Everyone here has their own profile, job list, scores and documents. Data stays on this computer.</p>
+      {error && <div className="banner error">{error}</div>}
+      <table className="jobs">
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.id}>
+              <td>
+                <div className="title">{u.name}</div>
+                <div className="muted small">
+                  data/users/{u.id} {u.has_profile ? '' : '· no profile yet'}
+                </div>
+              </td>
+              <td className="row-actions">
+                <button className="secondary" onClick={() => onChange(u.id)}>
+                  Switch to
+                </button>
+                <button className="secondary" onClick={() => rename(u)}>
+                  Rename
+                </button>
+                <button className="danger" onClick={() => remove(u)}>
+                  Remove
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Add someone</h3>
+      <AddUser onAdded={(u) => onChange(u.id)} />
+    </div>
+  )
+}
+
+function ProfileView({ name, onSaved }: { name: string; onSaved: () => void }) {
+  const [state, setState] = useState<{ exists: boolean; error: string | null } | null>(null)
+  const [text, setText] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState<'save' | 'draft' | null>(null)
+
+  useEffect(() => {
+    api.profile().then((p) => {
+      setState({ exists: p.exists, error: p.error })
+      setText(p.yaml)
+    })
+  }, [])
+
+  const save = async () => {
+    setBusy('save')
+    try {
+      const p = await api.saveProfile(text)
+      setState({ exists: p.exists, error: p.error })
+      setDirty(false)
+      setMessage({ kind: 'ok', text: 'Saved. New scores and documents will use this profile.' })
+      onSaved()
+    } catch (e) {
+      setMessage({ kind: 'error', text: (e as Error).message })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const draft = async () => {
+    setBusy('draft')
+    setMessage(null)
+    try {
+      const result = await api.draftProfile(files, notes)
+      setText(result.yaml)
+      setDirty(true)
+      setMessage({
+        kind: 'warn',
+        text: 'Draft ready below. It is NOT saved yet: check it (especially the search section at the bottom), then click Save.',
+      })
+    } catch (e) {
+      setMessage({ kind: 'error', text: (e as Error).message })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  if (!state) return <p className="muted">Loading…</p>
+
+  return (
+    <div className="profile">
+      <div className="profile-cols">
+        <section className="draft">
+          <h2>{state.exists ? `${name}'s profile` : `Set up ${name}'s profile`}</h2>
+          <p className="muted">
+            The profile is the "facts bank" every tailored resume is built from, plus the filters that decide which jobs are
+            collected. The quickest way to make one is to draft it from a resume.
+          </p>
+          <h3>Draft from resume</h3>
+          <input
+            type="file"
+            accept="application/pdf"
+            multiple
+            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          />
+          <p className="muted small">
+            One PDF per version of the resume (for example a security resume and an engineering resume). Each becomes a
+            "track".
+          </p>
+          <textarea
+            rows={4}
+            value={notes}
+            placeholder="What are you looking for? e.g. Product marketing or brand roles, mid-level, in NYC or remote. Prefer consumer tech. Don't want agency roles."
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          <button disabled={!files.length || busy !== null} onClick={draft}>
+            {busy === 'draft' ? 'Reading resume… (about a minute)' : 'Draft profile with Claude'}
+          </button>
+        </section>
+
+        <section className="yaml">
+          <div className="yaml-head">
+            <h3>Profile (YAML)</h3>
+            <button disabled={!dirty || busy !== null} onClick={save}>
+              {busy === 'save' ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+          {message && <div className={`banner ${message.kind === 'ok' ? '' : message.kind}`}>{message.text}</div>}
+          {state.error && !dirty && <div className="banner error">The saved profile has a problem: {state.error}</div>}
+          {!state.exists && !dirty && (
+            <div className="banner warn">Nothing saved yet. Below is the example format; draft from a resume or edit it, then Save.</div>
+          )}
+          <textarea
+            className="yaml-editor"
+            spellCheck={false}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              setDirty(true)
+            }}
+          />
+        </section>
+      </div>
     </div>
   )
 }

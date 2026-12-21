@@ -5,6 +5,7 @@ data/resumes/
 data/*.db
 data/*.db-*
 data/output/
+data/users/
 
 # Python
 __pycache__/

@@ -1,7 +1,7 @@
 """Cheap keyword filters that run before any model call, so we only pay to score plausible jobs.
 
 These are deliberately loose: the scoring model makes the real judgment (including
-whether a "remote" role is actually open to someone in NY/NJ).
+whether a "remote" role is actually open to someone where you live).
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def location_matches(location: str, remote: bool, prefs: SearchPreferences) -> F
         return FilterResult(True)
     if not lowered.strip():
         return FilterResult(True)  # no location listed; the model will check the description
-    return FilterResult(False, f"location '{location}' is outside NY/NJ and not remote")
+    return FilterResult(False, f"location '{location}' doesn't match your locations and isn't remote")
 
 
 def company_allowed(company: str, prefs: SearchPreferences) -> bool:

@@ -30,12 +30,12 @@ def structured_call(
     model: str,
     system: str,
     cached_context: str,
-    prompt: str,
+    prompt: str | list[dict],
     output_type: type[T],
     effort: str = "medium",
     max_tokens: int = 16000,
 ) -> tuple[T, dict[str, int]]:
-    """Run one request whose reply must match `output_type`.
+    """Run one request whose reply must match `output_type`. `prompt` may be text or content blocks.
 
     `cached_context` (your profile) sits in the system prompt behind a cache breakpoint, so
     repeated calls during a run read it from the prompt cache instead of paying full price.
@@ -45,10 +45,8 @@ def structured_call(
         max_tokens=max_tokens,
         betas=[FALLBACK_BETA],
         fallbacks="default",
-        system=[
-            {"type": "text", "text": system},
-            {"type": "text", "text": cached_context, "cache_control": {"type": "ephemeral"}},
-        ],
+        system=[{"type": "text", "text": system}]
+        + ([{"type": "text", "text": cached_context, "cache_control": {"type": "ephemeral"}}] if cached_context else []),
         messages=[{"role": "user", "content": prompt}],
         output_config={"effort": effort},
         output_format=output_type,
