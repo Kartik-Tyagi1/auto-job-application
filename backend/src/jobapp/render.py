@@ -32,18 +32,31 @@ def _css() -> str:
     return "\n".join(faces) + "\n" + (TEMPLATES / "base.css").read_text()
 
 
+def projects_heading(projects: list, fallback: str) -> str:
+    """Name the section after the projects on this resume: academic, independent, or both."""
+    kinds = {project.kind for project in projects}
+    if kinds == {"academic", "independent"}:
+        return "Independent & Academic Projects"
+    if kinds == {"academic"}:
+        return "Academic Projects"
+    if kinds == {"independent"}:
+        return "Independent Projects"
+    return fallback
+
+
 def resume_html(tailored: TailoredApplication, profile: Profile, track: str) -> str:
     roles = {r.id: r for r in profile.experience}
     projects = {p.id: p for p in profile.projects}
     variant = profile.tracks.get(track) or profile.tracks[profile.default_track()]
+    included = [p for p in tailored.projects if p.project_id in projects]
     return _env.get_template("resume.html.j2").render(
         css=_css(),
         contact=profile.contact,
         resume=tailored,
         skills_heading=variant.skills_heading,
-        projects_heading=variant.projects_heading,
+        projects_heading=projects_heading([projects[p.project_id] for p in included], variant.projects_heading),
         experience=[{"role": roles[r.role_id], "bullets": r.bullets} for r in tailored.experience if r.role_id in roles],
-        projects=[{"project": projects[p.project_id], "bullets": p.bullets} for p in tailored.projects if p.project_id in projects],
+        projects=[{"project": projects[p.project_id], "bullets": p.bullets} for p in included],
         education=profile.education,
         certifications=profile.certifications,
     )

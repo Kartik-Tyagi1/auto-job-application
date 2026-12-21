@@ -11,6 +11,7 @@ its own headline, summary and skills; bullets can be tagged with the tracks they
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
@@ -48,6 +49,9 @@ class Role(BaseModel):
 class Project(BaseModel):
     id: str
     name: str
+    kind: Literal["academic", "independent", ""] = Field(
+        default="", description="'academic' for school/coursework projects, 'independent' for personal projects."
+    )
     context: str = ""
     tracks: list[Track] = Field(default_factory=list)
     bullets: list[Fact]
@@ -72,7 +76,7 @@ class TrackVariant(BaseModel):
     summary: str
     skills: list[SkillGroup]
     skills_heading: str = "Skills"
-    projects_heading: str = "Selected Projects"
+    projects_heading: str = "Projects"   # used when projects aren't tagged academic/independent
 
 
 class SearchPreferences(BaseModel):

@@ -23,8 +23,8 @@ class DraftTrack(BaseModel):
     headline: str
     summary: str
     skills: list[SkillGroup]
-    skills_heading: str
-    projects_heading: str
+    skills_heading: str = Field(description="Plain section heading, e.g. 'Skills' or 'Technical Skills'.")
+    projects_heading: str = Field(description="Plain section heading, e.g. 'Projects'.")
 
 
 class DraftProfile(BaseModel):
@@ -44,6 +44,8 @@ Rules:
 - Copy every resume bullet verbatim into `experience` / `projects`. Never invent, merge or improve bullets. If several resumes phrase the same achievement differently, keep each phrasing as its own bullet and tag it with the track(s) of the resume it came from.
 - Give each bullet a short unique id like "acme-1"; give each role and project a short unique id.
 - Create one track per resume (or per distinct career direction). Use each resume's own headline, summary and skills. If there is only one resume, create one track.
+- Set each project's `kind`: "academic" for school or coursework projects, "independent" for personal or side projects. The resume's project heading is chosen from these.
+- Section headings (skills_heading, projects_heading) must be short and plain, like "Skills", "Technical Skills" or "Projects". Never use filler like "Selected ... Projects".
 - Leave a bullet's `tracks` empty when it appears on every resume.
 - `search`: derive job-board keyword filters from the person's target roles and location.
   - title_include: 15-35 lowercase words or phrases that appear in titles of jobs they'd want (include common synonyms).

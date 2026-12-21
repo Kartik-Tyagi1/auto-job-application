@@ -24,7 +24,7 @@ tracks:
     label: Cyber
     description: Application security, product security and detection engineering roles.
     skills_heading: Security & Technical Skills
-    projects_heading: Selected Security Projects
+    projects_heading: Projects
     headline: Software Engineer | Application Security
     summary: Software engineer with 5 years of experience building secure, access-controlled financial systems.
     skills:
@@ -36,7 +36,7 @@ tracks:
     label: SWE
     description: Backend and platform software engineering roles.
     skills_heading: Technical Skills
-    projects_heading: Selected Projects
+    projects_heading: Projects
     headline: Software Engineer | Backend Systems
     summary: Backend engineer with 5 years of experience shipping APIs and data pipelines.
     skills:
@@ -71,6 +71,7 @@ experience:
 projects:
   - id: honeypot
     name: Cloud Honeypot Lab
+    kind: academic          # academic | independent: picks the resume's project heading
     context: Graduate coursework | AWS, Python
     tracks: [cybersecurity]
     bullets:
