@@ -1,0 +1,22 @@
+# Secrets and personal data: never commit these
+.env
+data/profile.yaml
+data/resumes/
+data/*.db
+data/*.db-*
+data/output/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

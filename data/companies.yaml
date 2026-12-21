@@ -1,0 +1,140 @@
+# Companies whose job boards are checked on every run.
+# Every board here was verified on 2026-12-21. Run `uv run jobapp check-companies` to re-check.
+#
+# To add a company, find its careers page. If the apply links go to:
+#   job-boards.greenhouse.io/<slug> or boards.greenhouse.io/<slug>  -> ats: greenhouse
+#   jobs.lever.co/<slug>                                            -> ats: lever
+#   jobs.ashbyhq.com/<slug>                                         -> ats: ashby
+# Companies on Workday, iCIMS or their own sites aren't supported yet.
+
+companies:
+  # Security companies
+  - {name: 1Password, ats: ashby, slug: 1password, category: security}
+  - {name: Abacus Technology, ats: greenhouse, slug: abacus, category: security}
+  - {name: At-Bay, ats: greenhouse, slug: atbay, category: security}
+  - {name: Axonius, ats: greenhouse, slug: axonius, category: security}
+  - {name: Bitwarden, ats: greenhouse, slug: bitwarden, category: security}
+  - {name: Chainguard, ats: greenhouse, slug: chainguard, category: security}
+  - {name: Cloudflare, ats: greenhouse, slug: cloudflare, category: security}
+  - {name: Coalition, ats: greenhouse, slug: coalition, category: security}
+  - {name: Cribl, ats: ashby, slug: cribl, category: security}
+  - {name: Cyberhaven, ats: ashby, slug: cyberhaven, category: security}
+  - {name: Drata, ats: ashby, slug: drata, category: security}
+  - {name: Elastic, ats: greenhouse, slug: elastic, category: security}
+  - {name: Expel, ats: greenhouse, slug: expel, category: security}
+  - {name: Forter, ats: greenhouse, slug: forter, category: security}
+  - {name: Halcyon, ats: greenhouse, slug: halcyon, category: security}
+  - {name: Huntress, ats: greenhouse, slug: huntress, category: security}
+  - {name: Island, ats: greenhouse, slug: island, category: security}
+  - {name: Material Security, ats: ashby, slug: materialsecurity, category: security}
+  - {name: Okta, ats: greenhouse, slug: okta, category: security}
+  - {name: Persona, ats: ashby, slug: persona, category: security}
+  - {name: Recorded Future, ats: greenhouse, slug: recordedfuture, category: security}
+  - {name: Riskified, ats: greenhouse, slug: riskified, category: security}
+  - {name: Sardine, ats: ashby, slug: sardine, category: security}
+  - {name: SecurityScorecard, ats: greenhouse, slug: securityscorecard, category: security}
+  - {name: Semgrep, ats: ashby, slug: semgrep, category: security}
+  - {name: Snyk, ats: ashby, slug: snyk, category: security}
+  - {name: Socure, ats: ashby, slug: socure, category: security}
+  - {name: Sumo Logic, ats: greenhouse, slug: sumologic, category: security}
+  - {name: Tailscale, ats: greenhouse, slug: tailscale, category: security}
+  - {name: Tanium, ats: greenhouse, slug: tanium, category: security}
+  - {name: Torq, ats: greenhouse, slug: torq, category: security}
+  - {name: Vanta, ats: ashby, slug: vanta, category: security}
+  - {name: Wiz, ats: greenhouse, slug: wizinc, category: security}
+  # Fintech
+  - {name: Affirm, ats: greenhouse, slug: affirm, category: fintech}
+  - {name: Alloy, ats: greenhouse, slug: alloy, category: fintech}
+  - {name: Betterment, ats: greenhouse, slug: betterment, category: fintech}
+  - {name: Brex, ats: greenhouse, slug: brex, category: fintech}
+  - {name: Carta, ats: greenhouse, slug: carta, category: fintech}
+  - {name: Chime, ats: greenhouse, slug: chime, category: fintech}
+  - {name: Clear Street, ats: greenhouse, slug: clearstreet, category: fintech}
+  - {name: Column, ats: ashby, slug: column, category: fintech}
+  - {name: Figure, ats: greenhouse, slug: figure, category: fintech}
+  - {name: iCapital, ats: greenhouse, slug: icapitalnetwork, category: fintech}
+  - {name: Mercury, ats: greenhouse, slug: mercury, category: fintech}
+  - {name: Modern Treasury, ats: ashby, slug: moderntreasury, category: fintech}
+  - {name: Plaid, ats: ashby, slug: plaid, category: fintech}
+  - {name: Ramp, ats: greenhouse, slug: ramp, category: fintech}
+  - {name: Robinhood, ats: greenhouse, slug: robinhood, category: fintech}
+  - {name: Stripe, ats: greenhouse, slug: stripe, category: fintech}
+  # Crypto and digital assets
+  - {name: Alchemy, ats: ashby, slug: alchemy, category: crypto}
+  - {name: BitGo, ats: greenhouse, slug: bitgo, category: crypto}
+  - {name: Blockdaemon, ats: ashby, slug: blockdaemon, category: crypto}
+  - {name: Circle, ats: ashby, slug: circle, category: crypto}
+  - {name: Coinbase, ats: greenhouse, slug: coinbase, category: crypto}
+  - {name: Consensys, ats: greenhouse, slug: consensys, category: crypto}
+  - {name: Fireblocks, ats: greenhouse, slug: fireblocks, category: crypto}
+  - {name: Galaxy Digital, ats: greenhouse, slug: galaxydigitalservices, category: crypto}
+  - {name: Gemini, ats: greenhouse, slug: gemini, category: crypto}
+  - {name: Kraken, ats: ashby, slug: kraken.com, category: crypto}
+  - {name: Paxos, ats: ashby, slug: paxos, category: crypto}
+  - {name: Ripple, ats: greenhouse, slug: ripple, category: crypto}
+  - {name: Uniswap Labs, ats: ashby, slug: uniswap, category: crypto}
+  # Trading and finance
+  - {name: Hudson River Trading, ats: greenhouse, slug: wehrtyou, category: finance}
+  - {name: Jane Street, ats: greenhouse, slug: janestreet, category: finance}
+  - {name: Nasdaq, ats: greenhouse, slug: nasdaq, category: finance}
+  - {name: Point72, ats: greenhouse, slug: point72, category: finance}
+  # Large tech companies with NYC offices
+  - {name: Airbnb, ats: greenhouse, slug: airbnb, category: big-tech}
+  - {name: Asana, ats: greenhouse, slug: asana, category: big-tech}
+  - {name: Compass, ats: greenhouse, slug: urbancompass, category: big-tech}
+  - {name: Databricks, ats: greenhouse, slug: databricks, category: big-tech}
+  - {name: Datadog, ats: greenhouse, slug: datadog, category: big-tech}
+  - {name: Discord, ats: greenhouse, slug: discord, category: big-tech}
+  - {name: DoorDash, ats: greenhouse, slug: doordashusa, category: big-tech}
+  - {name: Dropbox, ats: greenhouse, slug: dropbox, category: big-tech}
+  - {name: Duolingo, ats: greenhouse, slug: duolingo, category: big-tech}
+  - {name: Figma, ats: greenhouse, slug: figma, category: big-tech}
+  - {name: GitLab, ats: greenhouse, slug: gitlab, category: big-tech}
+  - {name: Instacart, ats: greenhouse, slug: instacart, category: big-tech}
+  - {name: Klaviyo, ats: greenhouse, slug: klaviyo, category: big-tech}
+  - {name: Lyft, ats: greenhouse, slug: lyft, category: big-tech}
+  - {name: MongoDB, ats: greenhouse, slug: mongodb, category: big-tech}
+  - {name: PagerDuty, ats: greenhouse, slug: pagerduty, category: big-tech}
+  - {name: Peloton, ats: greenhouse, slug: peloton, category: big-tech}
+  - {name: Pinterest, ats: greenhouse, slug: pinterest, category: big-tech}
+  - {name: Reddit, ats: greenhouse, slug: reddit, category: big-tech}
+  - {name: Samsara, ats: greenhouse, slug: samsara, category: big-tech}
+  - {name: Snowflake, ats: ashby, slug: snowflake, category: big-tech}
+  - {name: Squarespace, ats: greenhouse, slug: squarespace, category: big-tech}
+  - {name: Toast, ats: greenhouse, slug: toast, category: big-tech}
+  - {name: Twilio, ats: greenhouse, slug: twilio, category: big-tech}
+  - {name: Yext, ats: greenhouse, slug: yext, category: big-tech}
+  # Startups
+  - {name: Airtable, ats: greenhouse, slug: airtable, category: startup}
+  - {name: Anthropic, ats: greenhouse, slug: anthropic, category: startup}
+  - {name: Capsule, ats: ashby, slug: capsule, category: startup}
+  - {name: Clerk, ats: ashby, slug: clerk, category: startup}
+  - {name: Cockroach Labs, ats: greenhouse, slug: cockroachlabs, category: startup}
+  - {name: Cohere, ats: ashby, slug: cohere, category: startup}
+  - {name: ElevenLabs, ats: ashby, slug: elevenlabs, category: startup}
+  - {name: Fivetran, ats: greenhouse, slug: fivetran, category: startup}
+  - {name: Flatiron Health, ats: greenhouse, slug: flatironhealth, category: startup}
+  - {name: Glean, ats: greenhouse, slug: gleanwork, category: startup}
+  - {name: Grafana Labs, ats: greenhouse, slug: grafanalabs, category: startup}
+  - {name: Gusto, ats: greenhouse, slug: gusto, category: startup}
+  - {name: Harness, ats: greenhouse, slug: harnessinc, category: startup}
+  - {name: Harvey, ats: ashby, slug: harvey, category: startup}
+  - {name: Hex, ats: ashby, slug: hex, category: startup}
+  - {name: Justworks, ats: greenhouse, slug: justworks, category: startup}
+  - {name: LaunchDarkly, ats: greenhouse, slug: launchdarkly, category: startup}
+  - {name: Linear, ats: ashby, slug: linear, category: startup}
+  - {name: Modal, ats: ashby, slug: modal, category: startup}
+  - {name: Notion, ats: ashby, slug: notion, category: startup}
+  - {name: OpenAI, ats: ashby, slug: openai, category: startup}
+  - {name: Oscar Health, ats: greenhouse, slug: oscar, category: startup}
+  - {name: Perplexity, ats: ashby, slug: perplexity, category: startup}
+  - {name: Replit, ats: ashby, slug: replit, category: startup}
+  - {name: Ro, ats: lever, slug: ro, category: startup}
+  - {name: Runway, ats: ashby, slug: runway, category: startup}
+  - {name: Scale AI, ats: greenhouse, slug: scaleai, category: startup}
+  - {name: Sigma Computing, ats: greenhouse, slug: sigmacomputing, category: startup}
+  - {name: Supabase, ats: ashby, slug: supabase, category: startup}
+  - {name: Temporal, ats: ashby, slug: temporal, category: startup}
+  - {name: Vercel, ats: greenhouse, slug: vercel, category: startup}
+  - {name: WorkOS, ats: ashby, slug: workos, category: startup}
+  - {name: Zocdoc, ats: greenhouse, slug: zocdoc, category: startup}

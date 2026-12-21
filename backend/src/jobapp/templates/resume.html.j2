@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>{{ contact.name }} Resume</title><style>{{ css | safe }}</style></head>
+<body>
+<h1>{{ contact.name | upper }}</h1>
+<div class="headline">{{ resume.headline }}</div>
+<div class="contact">
+  {% if contact.phone %}{{ contact.phone }}<span class="sep">|</span>{% endif %}{{ contact.email }}{% if contact.location %}<span class="sep">|</span>{{ contact.location }}{% endif %}<br>
+  {% for link in contact.links %}{{ link }}{% if not loop.last %}<span class="sep">|</span>{% endif %}{% endfor %}
+</div>
+
+<h2>Professional Summary</h2>
+<p>{{ resume.summary }}</p>
+
+<h2>{{ skills_heading }}</h2>
+<div class="skills">
+{% for group in resume.skills %}<div><b>{{ group.label }}:</b> {{ group["items"] | join(", ") }}</div>{% endfor %}
+</div>
+
+<h2>Professional Experience</h2>
+{% for item in experience %}
+<div class="entry">
+  <div class="entry-head"><span>{{ item.role.title }}<span class="sep" style="margin:0 5pt">|</span>{{ item.role.company }}</span><span class="dates">{{ item.role.dates }}</span></div>
+  {% if item.role.subtitle %}<div class="entry-sub">{{ item.role.subtitle }}</div>{% endif %}
+  <ul>{% for b in item.bullets %}<li>{{ b.text }}</li>{% endfor %}</ul>
+</div>
+{% endfor %}
+
+{% if projects %}
+<h2>{{ projects_heading }}</h2>
+{% for item in projects %}
+<div class="entry">
+  <div class="entry-head"><span>{{ item.project.name }}</span></div>
+  {% if item.project.context %}<div class="entry-sub">{{ item.project.context }}</div>{% endif %}
+  <ul>{% for b in item.bullets %}<li>{{ b.text }}</li>{% endfor %}</ul>
+</div>
+{% endfor %}
+{% endif %}
+
+<h2>Education</h2>
+{% for edu in education %}
+<div class="entry">
+  <div class="entry-head"><span>{{ edu.school }}</span><span class="dates">{{ edu.dates }}</span></div>
+  <div>{{ edu.degree }}</div>
+  {% for d in edu.details %}<div class="entry-sub">{{ d }}</div>{% endfor %}
+</div>
+{% endfor %}
+{% if certifications %}<h2>Certifications</h2><p>{{ certifications | join(" · ") }}</p>{% endif %}
+</body></html>

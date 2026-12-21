@@ -1,0 +1,28 @@
+@page { size: Letter; margin: 0.5in 0.55in 0.55in 0.55in; }
+* { box-sizing: border-box; }
+body {
+  font-family: Carlito, Calibri, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 10pt; line-height: 1.32; color: #1f2328; margin: 0;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+h1 { font-size: 20pt; margin: 0 0 2pt; letter-spacing: 0.3pt; color: #1b2733; }
+.headline { color: #1f6f8b; font-weight: 700; font-size: 9.5pt; text-transform: uppercase; margin-bottom: 4pt; }
+.contact { color: #57606a; font-size: 8.5pt; line-height: 1.45; }
+.contact .sep { margin: 0 4pt; }
+h2 {
+  color: #1f6f8b; font-size: 10pt; text-transform: uppercase; letter-spacing: 0.4pt;
+  border-bottom: 0.75pt solid #c9d1d9; padding-bottom: 2pt; margin: 12pt 0 5pt; break-after: avoid;
+}
+p { margin: 0 0 4pt; }
+.skills div { margin-bottom: 2pt; }
+.skills b { font-weight: 700; }
+.entry { margin-bottom: 7pt; break-inside: avoid; }
+.entry-head { display: flex; justify-content: space-between; font-weight: 700; }
+.entry-head .dates { font-weight: 400; color: #57606a; font-size: 9pt; white-space: nowrap; }
+.entry-sub { color: #57606a; font-size: 8.8pt; margin-bottom: 2pt; }
+ul { margin: 1pt 0 0 0; padding-left: 13pt; }
+li { margin-bottom: 1.5pt; }
+.letter { font-size: 10.5pt; line-height: 1.45; }
+.letter .date { margin: 16pt 0 12pt; color: #57606a; }
+.letter p { margin: 0 0 9pt; }
+.letter .recipient { margin-bottom: 12pt; }

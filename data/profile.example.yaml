@@ -1,0 +1,83 @@
+# Example profile ("facts bank"). Copy this to data/profile.yaml and replace it with your own.
+# data/profile.yaml is gitignored so your personal details never reach GitHub.
+#
+# Every resume bullet you've written goes under experience/projects with a unique id.
+# The tailoring model can only select, reorder and reword these bullets; it never sees a
+# blank page. Tag each bullet with the track(s) it suits; omit `tracks` for "both".
+
+contact:
+  name: Alex Rivera
+  email: alex@example.com
+  phone: (555) 555-0100
+  location: Jersey City, NJ
+  links: [linkedin.com/in/example, github.com/example]
+
+work_authorization: U.S. citizen
+cover_letter_notes: >
+  Moving from backend engineering into application security; finishing a security master's degree.
+
+tracks:
+  cybersecurity:
+    headline: Software Engineer | Application Security
+    summary: Software engineer with 5 years of experience building secure, access-controlled financial systems.
+    skills:
+      - label: Application Security
+        items: [RBAC, JWT, OAuth, Input validation]
+      - label: Cloud
+        items: [AWS, Terraform, CloudTrail]
+  software_engineering:
+    headline: Software Engineer | Backend Systems
+    summary: Backend engineer with 5 years of experience shipping APIs and data pipelines.
+    skills:
+      - label: Languages
+        items: [Go, Python, SQL]
+      - label: Cloud
+        items: [AWS, Terraform, Docker]
+
+experience:
+  - id: acme
+    company: Acme Payments
+    title: Software Engineer
+    dates: Jan 2023 – Present
+    subtitle: Go, PostgreSQL, AWS
+    bullets:
+      - id: acme-1
+        text: Built role-based access control for an internal payments console used by 200+ staff.
+      - id: acme-2
+        tracks: [cybersecurity]
+        text: Added CloudTrail-based alerting for anomalous IAM activity, cutting triage time by 30%.
+      - id: acme-3
+        tracks: [software_engineering]
+        text: Rewrote the settlement API in Go, reducing p99 latency from 900 ms to 120 ms.
+  - id: initech
+    company: Initech
+    title: Junior Developer
+    dates: Jun 2020 – Dec 2022
+    bullets:
+      - id: ini-1
+        text: Maintained reporting services for regulated financial data with audit logging.
+
+projects:
+  - id: honeypot
+    name: Cloud Honeypot Lab
+    context: Graduate coursework | AWS, Python
+    tracks: [cybersecurity]
+    bullets:
+      - id: hp-1
+        tracks: [cybersecurity]
+        text: Deployed SSH honeypots on AWS and analyzed 10,000+ login attempts to build blocklists.
+
+education:
+  - school: Example University
+    degree: M.S., Cybersecurity
+    dates: Expected May 2027
+
+certifications: []
+
+search:
+  preferred_track: cybersecurity
+  allow_remote_us: true
+  location_terms: [new york, nyc, ny, brooklyn, new jersey, nj, jersey city, hoboken, newark]
+  title_include: [security, appsec, detection, incident response, software engineer, backend, platform engineer]
+  title_exclude: [intern, manager, director, sales, account executive]
+  exclude_companies: [Former Employer Bank]
