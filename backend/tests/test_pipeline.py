@@ -57,3 +57,35 @@ def test_closed_posting_that_returns_keeps_its_score(temp_db):
         assert db.mark_closed(conn, "Acme", set()) == 1
         assert db.upsert_job(conn, job) is False
         assert db.get_job(conn, 1)["status"] == "scored"
+
+
+def test_score_range_filter_and_buckets(temp_db):
+    from fastapi.testclient import TestClient
+
+    from jobapp import api
+
+    with db.connect() as conn:
+        for i, score in enumerate([5, 10, 11, 20, 85, 100, None]):
+            db.upsert_job(conn, {"source_key": f"gh:acme:{i}", "company": "Acme", "ats": "greenhouse", "title": f"Job {i}"})
+            db.update_job(conn, i + 1, score=score)
+    client = TestClient(api.app)
+    scores = lambda params: sorted(j["score"] for j in client.get("/api/jobs", params=params).json())  # noqa: E731
+    assert scores({"min_score": 11, "max_score": 20}) == [11, 20]
+    assert scores({"min_score": 0, "max_score": 10}) == [5, 10]
+    assert len(client.get("/api/jobs", params={"scored": "false"}).json()) == 1
+    stats = client.get("/api/stats").json()
+    assert stats["unscored"] == 1
+    assert stats["score_ranges"]["0"] == 2 and stats["score_ranges"]["11"] == 2 and stats["score_ranges"]["91"] == 1
+    assert stats["score_ranges"]["81"] == 1
+
+
+def test_quick_copy_returns_full_urls(monkeypatch, profile):
+    from fastapi.testclient import TestClient
+
+    from jobapp import api
+
+    monkeypatch.setattr(api, "load_profile", lambda: profile)
+    items = TestClient(api.app).get("/api/quick-copy").json()
+    assert {"label": "Email", "value": "alex@example.com"} in items
+    assert {"label": "LinkedIn", "value": "https://linkedin.com/in/example"} in items
+    assert {"label": "GitHub (example)", "value": "https://github.com/example"} in items

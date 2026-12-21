@@ -88,6 +88,14 @@ export interface AppConfig {
   statuses: string[]
 }
 
+export interface Stats {
+  by_status: Record<string, number>
+  strong_matches: number
+  total: number
+  unscored: number
+  score_ranges: Record<string, number>
+}
+
 export interface RunStatus {
   running: boolean
   stage: string
@@ -112,6 +120,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   config: () => request<AppConfig>('/config'),
+  stats: () => request<Stats>('/stats'),
+  quickCopy: () => request<{ label: string; value: string }[]>('/quick-copy'),
   jobs: (params: Record<string, string>) => request<JobSummary[]>(`/jobs?${new URLSearchParams(params)}`),
   job: (id: number) => request<JobDetail>(`/jobs/${id}`),
   update: (id: number, body: { status?: string; notes?: string }) =>

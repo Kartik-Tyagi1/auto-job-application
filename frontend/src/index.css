@@ -106,3 +106,7 @@ table.jobs { width: 100%; border-collapse: collapse; background: var(--card); bo
 .editor button { align-self: flex-start; margin-top: 8px; }
 .notes textarea { width: 100%; }
 .reqs td:first-child { width: 1%; white-space: nowrap; }
+
+.quick-copy { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.chip { background: white; color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 3px 10px; font-size: 12px; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }

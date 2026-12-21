@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api'
-import type { AppConfig, JobDetail, JobSummary, RunStatus, Tailored } from './api'
+import type { AppConfig, JobDetail, JobSummary, RunStatus, Stats, Tailored } from './api'
 
 const TRACK_LABEL: Record<string, string> = { cybersecurity: 'Cyber', software_engineering: 'SWE' }
 const STATUS_ACTIONS = ['applied', 'interviewing', 'offer', 'rejected', 'skipped'] as const
+
+// Score range filter values: 'good' (threshold+), 'all', 'unscored', or 'min-max'.
+const SCORE_RANGES = Array.from({ length: 10 }, (_, i) => (i === 0 ? [0, 10] : [i * 10 + 1, i * 10 + 10]))
+
+function rangeParams(range: string, threshold: number): Record<string, string> {
+  if (range === 'good') return { min_score: String(threshold) }
+  if (range === 'scored') return { scored: 'true' }
+  if (range === 'unscored') return { scored: 'false' }
+  if (range.includes('-')) {
+    const [min, max] = range.split('-')
+    return { min_score: min, max_score: max }
+  }
+  return {}
+}
 
 function scoreClass(score: number | null, threshold: number) {
   if (score === null) return 'score none'
@@ -16,7 +30,8 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [selected, setSelected] = useState<number | null>(null)
-  const [filters, setFilters] = useState({ status: '', track: '', q: '', strongOnly: true })
+  const [filters, setFilters] = useState({ status: '', track: '', q: '', range: 'good' })
+  const [stats, setStats] = useState<Stats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [run, setRun] = useState<RunStatus | null>(null)
 
@@ -25,9 +40,10 @@ export default function App() {
     if (filters.status) params.status = filters.status
     if (filters.track) params.track = filters.track
     if (filters.q) params.q = filters.q
-    if (filters.strongOnly && config) params.min_score = String(config.apply_threshold)
+    if (config) Object.assign(params, rangeParams(filters.range, config.apply_threshold))
     try {
       setJobs(await api.jobs(params))
+      api.stats().then(setStats).catch(() => null)
       setError(null)
     } catch (e) {
       setError(`Can't reach the API. Is "uv run jobapp serve" running? (${(e as Error).message})`)
@@ -93,6 +109,8 @@ export default function App() {
         </div>
       </header>
 
+      <QuickCopy />
+
       {config && !config.has_api_key && (
         <div className="banner warn">Add your ANTHROPIC_API_KEY to the .env file in the project root, then restart the server.</div>
       )}
@@ -121,14 +139,21 @@ export default function App() {
           <option value="cybersecurity">Cybersecurity</option>
           <option value="software_engineering">Software engineering</option>
         </select>
-        <label>
-          <input
-            type="checkbox"
-            checked={filters.strongOnly}
-            onChange={(e) => setFilters({ ...filters, strongOnly: e.target.checked })}
-          />
-          Only good fits ({config?.apply_threshold ?? 80}+)
-        </label>
+        <select value={filters.range} onChange={(e) => setFilters({ ...filters, range: e.target.value })}>
+          <option value="good">Good fits ({config?.apply_threshold ?? 80}+)</option>
+          <option value="scored">All scored</option>
+          {SCORE_RANGES.map(([min, max]) => {
+            const count = stats?.score_ranges[String(min)]
+            return (
+              <option key={min} value={`${min}-${max}`}>
+                Score {min}–{max}
+                {count !== undefined ? ` (${count})` : ''}
+              </option>
+            )
+          })}
+          <option value="unscored">Not scored yet{stats ? ` (${stats.unscored})` : ''}</option>
+          <option value="all">All jobs</option>
+        </select>
         <span className="muted">
           {jobs.length} jobs
           {Object.entries(counts).map(([s, n]) => ` · ${n} ${s}`)}
@@ -166,7 +191,7 @@ export default function App() {
             {jobs.length === 0 && (
               <tr>
                 <td colSpan={5} className="empty">
-                  No jobs match these filters yet. Run the pipeline, or untick "Only good fits".
+                  No jobs match these filters yet. Run the pipeline, or pick a different score range.
                 </td>
               </tr>
             )}
@@ -176,6 +201,33 @@ export default function App() {
           <JobPanel key={selected} id={selected} config={config} onClose={() => setSelected(null)} onChange={loadJobs} />
         )}
       </main>
+    </div>
+  )
+}
+
+function QuickCopy() {
+  const [items, setItems] = useState<{ label: string; value: string }[]>([])
+  const [copied, setCopied] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.quickCopy().then(setItems).catch(() => null)
+  }, [])
+
+  const copy = async (value: string) => {
+    await navigator.clipboard.writeText(value)
+    setCopied(value)
+    window.setTimeout(() => setCopied((c) => (c === value ? null : c)), 1500)
+  }
+
+  if (!items.length) return null
+  return (
+    <div className="quick-copy">
+      <span className="muted small">Quick copy:</span>
+      {items.map((item) => (
+        <button key={item.value} className="chip" title={item.value} onClick={() => copy(item.value)}>
+          {copied === item.value ? '✓ Copied' : `⧉ ${item.label}`}
+        </button>
+      ))}
     </div>
   )
 }

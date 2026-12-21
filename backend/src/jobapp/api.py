@@ -53,21 +53,60 @@ def config() -> dict[str, Any]:
     }
 
 
+def _link_label(url: str) -> str:
+    lowered = url.lower()
+    if "linkedin.com" in lowered:
+        return "LinkedIn"
+    if "github.com" in lowered:
+        return f"GitHub ({url.rstrip('/').rsplit('/', 1)[-1]})"
+    return url.split("//")[-1].split("/")[0]
+
+
+@app.get("/api/quick-copy")
+def quick_copy() -> list[dict[str, str]]:
+    """Your contact details and links, for pasting into application forms."""
+    try:
+        contact = load_profile().contact
+    except FileNotFoundError:
+        return []
+    items = [{"label": "Email", "value": contact.email}]
+    if contact.phone:
+        items.append({"label": "Phone", "value": contact.phone})
+    for link in contact.links:
+        url = link if link.startswith(("http://", "https://")) else f"https://{link}"
+        items.append({"label": _link_label(url), "value": url})
+    return items
+
+
 @app.get("/api/stats")
 def stats() -> dict[str, Any]:
     threshold = get_settings().apply_threshold
     with db.connect() as conn:
         by_status = dict(conn.execute("SELECT status, COUNT(*) FROM jobs GROUP BY status").fetchall())
+        buckets = dict(conn.execute(
+            """SELECT CASE WHEN score <= 10 THEN 0 ELSE (score - 1) / 10 END AS bucket, COUNT(*)
+               FROM jobs WHERE score IS NOT NULL AND status != 'closed' GROUP BY bucket"""
+        ).fetchall())
+        unscored = conn.execute("SELECT COUNT(*) FROM jobs WHERE score IS NULL AND status != 'closed'").fetchone()[0]
         strong = conn.execute(
             "SELECT COUNT(*) FROM jobs WHERE score >= ? AND status NOT IN ('closed', 'skipped')", (threshold,)
         ).fetchone()[0]
-    return {"by_status": by_status, "strong_matches": strong, "total": sum(by_status.values())}
+    return {
+        "by_status": by_status,
+        "strong_matches": strong,
+        "total": sum(by_status.values()),
+        "unscored": unscored,
+        # Score ranges 0-10, 11-20, ..., 91-100, keyed by their lower bound.
+        "score_ranges": {("0" if b == 0 else str(b * 10 + 1)): buckets.get(b, 0) for b in range(10)},
+    }
 
 
 @app.get("/api/jobs")
 def list_jobs(
     status: str | None = None,
     min_score: int | None = None,
+    max_score: int | None = None,
+    scored: bool | None = None,
     track: str | None = None,
     q: str | None = None,
     include_closed: bool = False,
@@ -81,6 +120,11 @@ def list_jobs(
     if min_score is not None:
         clauses.append("score >= ?")
         params.append(min_score)
+    if max_score is not None:
+        clauses.append("score <= ?")
+        params.append(max_score)
+    if scored is not None:
+        clauses.append("score IS NOT NULL" if scored else "score IS NULL")
     if track:
         clauses.append("track = ?")
         params.append(track)
