@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import TypeVar
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -40,17 +40,24 @@ def structured_call(
     `cached_context` (your profile) sits in the system prompt behind a cache breakpoint, so
     repeated calls during a run read it from the prompt cache instead of paying full price.
     """
-    response = client().beta.messages.parse(
-        model=model,
-        max_tokens=max_tokens,
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
-        system=[{"type": "text", "text": system}]
-        + ([{"type": "text", "text": cached_context, "cache_control": {"type": "ephemeral"}}] if cached_context else []),
-        messages=[{"role": "user", "content": prompt}],
-        output_config={"effort": effort},
-        output_format=output_type,
-    )
+    try:
+        response = client().beta.messages.parse(
+            model=model,
+            max_tokens=max_tokens,
+            betas=[FALLBACK_BETA],
+            fallbacks="default",
+            system=[{"type": "text", "text": system}]
+            + ([{"type": "text", "text": cached_context, "cache_control": {"type": "ephemeral"}}] if cached_context else []),
+            messages=[{"role": "user", "content": prompt}],
+            output_config={"effort": effort},
+            output_format=output_type,
+        )
+    except ValidationError as exc:
+        # The SDK parses before we can look at stop_reason, so a cut-off reply lands here.
+        raise LLMError("The reply was cut off or did not match the expected format. Try again.") from exc
+    # Opus 5.6 and Sonnet 5.6 report output that never matched the schema this way (HTTP 200).
+    if response.stop_reason == "schema_enforcement_failed":
+        raise LLMError("The reply did not match the expected format. Try again.")
     if response.stop_reason == "refusal":
         category = getattr(response.stop_details, "category", None) if response.stop_details else None
         raise LLMError(f"The model declined this request (category: {category}).")

@@ -89,12 +89,12 @@ Collecting is free. Model costs scale with how many jobs you score.
 
 | Step | Model | Rough cost |
 |---|---|---|
-| Score one job | Opus 5.5 ($4 / $20 per million input / output tokens) | about 3 to 5 cents |
-| Tailor one job | Sonnet 5.5 ($2 / $10 per million) | about 3 to 5 cents |
+| Score one job | Opus 5.6 ($4 / $20 per million input / output tokens) | about 3 to 5 cents |
+| Tailor one job | Sonnet 5.6 ($2 / $10 per million) | about 3 to 5 cents |
 
 The first run finds about 1,100 matching postings, so scoring all of them would cost roughly $35 to $55. Use `--limit`, or `JOBAPP_MAX_SCORE_PER_RUN` (150 by default), to spread that out. After that, daily runs only score new postings. Your profile is prompt-cached between calls, so repeated calls cost less. The dashboard shows token usage for each run.
 
-To cut costs, tighten `title_include` / `title_exclude` in your profile, or set `JOBAPP_SCORING_MODEL=claude-sonnet-5-5`.
+To cut costs, tighten `title_include` / `title_exclude` in your profile, or set `JOBAPP_SCORING_MODEL=claude-sonnet-5-6`.
 
 ## Adding companies
 
