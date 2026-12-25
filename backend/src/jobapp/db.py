@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     cover_pdf     TEXT,
     notes         TEXT,
     applied_at    TEXT,
-    updated_at    TEXT NOT NULL
+    updated_at    TEXT NOT NULL,
+    manual        INTEGER NOT NULL DEFAULT 0     -- 1 when you added it from a link
 );
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS jobs_score ON jobs(score);
@@ -74,6 +75,13 @@ def _connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    # Databases created before jobs could be added by link.
+    if "manual" not in {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}:
+        try:
+            conn.execute("ALTER TABLE jobs ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError as exc:  # another thread added it first
+            if "duplicate column" not in str(exc):
+                raise
     return conn
 
 
@@ -109,27 +117,27 @@ def upsert_job(conn: sqlite3.Connection, job: dict[str, Any]) -> bool:
             status = "new" if existing["score"] is None else "scored"
         conn.execute(
             """UPDATE jobs SET title=?, location=?, remote=?, url=?, apply_url=?, description=?,
-               posted_at=?, last_seen=?, status=?, updated_at=? WHERE id=?""",
+               posted_at=?, last_seen=?, status=?, updated_at=?, manual=MAX(manual, ?) WHERE id=?""",
             (job["title"], job.get("location"), int(job.get("remote", False)), job.get("url"),
              job.get("apply_url"), job.get("description"), job.get("posted_at"), ts, status, ts,
-             existing["id"]),
+             int(job.get("manual", False)), existing["id"]),
         )
         return False
     conn.execute(
         """INSERT INTO jobs (source_key, company, category, ats, title, location, remote, url,
-           apply_url, description, posted_at, first_seen, last_seen, status, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new', ?)""",
+           apply_url, description, posted_at, first_seen, last_seen, status, updated_at, manual)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new', ?, ?)""",
         (job["source_key"], job["company"], job.get("category"), job["ats"], job["title"],
          job.get("location"), int(job.get("remote", False)), job.get("url"), job.get("apply_url"),
-         job.get("description"), job.get("posted_at"), ts, ts, ts),
+         job.get("description"), job.get("posted_at"), ts, ts, ts, int(job.get("manual", False))),
     )
     return True
 
 
 def mark_closed(conn: sqlite3.Connection, company: str, seen_keys: set[str]) -> int:
-    """Close jobs from a company whose postings are no longer on its board."""
+    """Close jobs from a company whose postings are no longer on its board. Jobs you added yourself stay open."""
     rows = conn.execute(
-        "SELECT id, source_key FROM jobs WHERE company = ? AND status IN ('new', 'scored', 'tailored')",
+        "SELECT id, source_key FROM jobs WHERE company = ? AND manual = 0 AND status IN ('new', 'scored', 'tailored')",
         (company,),
     ).fetchall()
     closed = [r["id"] for r in rows if r["source_key"] not in seen_keys]

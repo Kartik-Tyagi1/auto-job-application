@@ -121,6 +121,14 @@ export interface RunStatus {
   usage: Record<string, number>
 }
 
+export interface NewJob {
+  url: string
+  title?: string
+  company?: string
+  location?: string
+  description?: string
+}
+
 // Every request acts as the user picked in the dashboard.
 let activeUser: string | null = null
 export function setActiveUser(user: string | null) {
@@ -157,6 +165,7 @@ export const api = {
   stats: () => request<Stats>('/stats'),
   quickCopy: () => request<{ label: string; value: string }[]>('/quick-copy'),
   jobs: (params: Record<string, string>) => request<JobSummary[]>(`/jobs?${new URLSearchParams(params)}`),
+  addJob: (job: NewJob) => request<JobDetail>('/jobs', { method: 'POST', body: JSON.stringify(job) }),
   job: (id: number) => request<JobDetail>(`/jobs/${id}`),
   update: (id: number, body: { status?: string; notes?: string }) =>
     request<JobDetail>(`/jobs/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),

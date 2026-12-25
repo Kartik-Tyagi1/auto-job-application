@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, setActiveUser } from './api'
+import type { FormEvent } from 'react'
 import type { AppConfig, JobDetail, JobSummary, RunStatus, Stats, Tailored, User } from './api'
 
 function trackLabel(config: AppConfig | null, track: string) {
@@ -7,12 +8,13 @@ function trackLabel(config: AppConfig | null, track: string) {
 }
 const STATUS_ACTIONS = ['applied', 'interviewing', 'offer', 'rejected', 'skipped'] as const
 
-// Score range filter values: 'good' (threshold+), 'all', 'unscored', or 'min-max'.
+// Score range filter values: 'good' (threshold+), 'manual' (added by link), 'all', 'unscored', or 'min-max'.
 const SCORE_RANGES = Array.from({ length: 10 }, (_, i) => (i === 0 ? [0, 10] : [i * 10 + 1, i * 10 + 10]))
 
 function rangeParams(range: string, threshold: number): Record<string, string> {
   if (range === 'good') return { min_score: String(threshold) }
   if (range === 'scored') return { scored: 'true' }
+  if (range === 'manual') return { manual: 'true' }
   if (range === 'unscored') return { scored: 'false' }
   if (range.includes('-')) {
     const [min, max] = range.split('-')
@@ -121,6 +123,14 @@ function JobsView() {
       {error && <div className="banner error">{error}</div>}
       {run && (run.running || run.messages.length > 0 || run.errors.length > 0) && <RunPanel run={run} />}
 
+      <AddJob
+        onAdded={(job) => {
+          // Show the new job in the list as well as opening it.
+          setFilters({ status: '', track: '', q: '', range: 'manual' })
+          setSelected(job.id)
+        }}
+      />
+
       <div className="filters">
         <input
           placeholder="Search title, company, location"
@@ -145,6 +155,7 @@ function JobsView() {
         </select>
         <select value={filters.range} onChange={(e) => setFilters({ ...filters, range: e.target.value })}>
           <option value="good">Good fits ({config?.apply_threshold ?? 80}+)</option>
+          <option value="manual">Added by me</option>
           <option value="scored">All scored</option>
           {SCORE_RANGES.map(([min, max]) => {
             const count = stats?.score_ranges[String(min)]
@@ -206,6 +217,97 @@ function JobsView() {
         )}
       </main>
     </>
+  )
+}
+
+const NO_DETAILS = { title: '', company: '', location: '', description: '' }
+
+function AddJob({ onAdded }: { onAdded: (job: JobDetail) => void }) {
+  const [url, setUrl] = useState('')
+  const [details, setDetails] = useState<typeof NO_DETAILS | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const job = await api.addJob({ url, ...details })
+      setUrl('')
+      setDetails(null)
+      onAdded(job)
+    } catch (err) {
+      setError((err as Error).message)
+      // The page couldn't be read, so ask for the details instead.
+      setDetails((d) => d ?? NO_DETAILS)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const field = (name: 'title' | 'company' | 'location', label: string) => (
+    <input
+      type="text"
+      aria-label={label}
+      placeholder={label}
+      required={name !== 'location'}
+      value={details?.[name] ?? ''}
+      onChange={(e) => setDetails({ ...(details ?? NO_DETAILS), [name]: e.target.value })}
+    />
+  )
+
+  return (
+    <form className="add-job" onSubmit={submit}>
+      <div className="add-job-row">
+        <input
+          type="text"
+          inputMode="url"
+          className="add-job-url"
+          aria-label="Job link"
+          placeholder="Paste a job link (LinkedIn, Greenhouse, company site…)"
+          required
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            // Correcting the link: try reading it again unless details were already typed.
+            if (details && !Object.values(details).some(Boolean)) setDetails(null)
+          }}
+        />
+        <button disabled={busy || !url.trim()}>{busy ? 'Adding…' : 'Add job'}</button>
+        {details && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setDetails(null)
+              setError(null)
+            }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+      {error && <div className="banner error">{error}</div>}
+      {details && (
+        <>
+          <div className="muted small">Check the link, or copy the details from the posting and add it that way.</div>
+          <div className="add-job-row">
+            {field('title', 'Job title')}
+            {field('company', 'Company')}
+            {field('location', 'Location (optional)')}
+          </div>
+          <textarea
+            rows={8}
+            aria-label="Job description"
+            placeholder="Paste the full job description"
+            required
+            value={details.description}
+            onChange={(e) => setDetails({ ...details, description: e.target.value })}
+          />
+        </>
+      )}
+    </form>
   )
 }
 

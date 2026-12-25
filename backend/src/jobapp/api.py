@@ -13,10 +13,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
-from . import db, pipeline, users
+from . import db, links, pipeline, users
 from .config import REPO_ROOT, current_user, get_settings
+from .llm import LLMError
 from .profile import load_profile, parse_profile
 from .scoring import rank_value
+from .sources import SourceError
 from .tailoring import TailoredApplication
 
 @asynccontextmanager
@@ -34,6 +36,11 @@ app.add_middleware(
 )
 
 USER_HEADER = "X-Jobapp-User"
+
+
+@app.exception_handler(LLMError)
+def _llm_error(_request: Request, exc: LLMError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=502)
 
 
 @app.middleware("http")
@@ -247,6 +254,7 @@ def list_jobs(
     scored: bool | None = None,
     track: str | None = None,
     q: str | None = None,
+    manual: bool | None = None,
     include_closed: bool = False,
 ) -> list[dict[str, Any]]:
     clauses, params = [], []
@@ -263,6 +271,9 @@ def list_jobs(
         params.append(max_score)
     if scored is not None:
         clauses.append("score IS NOT NULL" if scored else "score IS NULL")
+    if manual is not None:
+        clauses.append("manual = ?")
+        params.append(int(manual))
     if track:
         clauses.append("track = ?")
         params.append(track)
@@ -279,6 +290,38 @@ def list_jobs(
         preferred = None
     jobs.sort(key=lambda j: (rank_value(j["score"], j["track"], preferred), j["first_seen"]), reverse=True)
     return jobs
+
+
+class NewJob(BaseModel):
+    """A link on its own is read automatically. Send the details too when the page can't be read."""
+
+    url: str
+    title: str = ""
+    company: str = ""
+    location: str = ""
+    description: str = ""
+
+
+@app.post("/api/jobs")
+def add_job(new: NewJob) -> dict[str, Any]:
+    """Add one posting by link. It isn't scored until you ask for it or the next run."""
+    pasted = {k: v.strip() for k, v in new.model_dump(exclude={"url"}).items()}
+    try:
+        url = links.normalize_url(new.url)
+        if any(pasted.values()):
+            if not (pasted["title"] and pasted["company"] and pasted["description"]):
+                raise SourceError("Fill in the title, company and description.")
+            ats, source_key = links.source_for(url)
+            job = {**pasted, "ats": ats, "source_key": source_key, "url": url, "apply_url": url,
+                   "remote": "remote" in pasted["location"].lower()}
+        else:
+            job = links.fetch_job(url)
+    except SourceError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with db.connect() as conn:
+        db.upsert_job(conn, {**job, "manual": True})
+        row = conn.execute("SELECT id FROM jobs WHERE source_key = ?", (job["source_key"],)).fetchone()
+        return db.get_job(conn, row["id"])
 
 
 @app.get("/api/jobs/{job_id}")

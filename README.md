@@ -20,6 +20,7 @@ backend/    Python 3.12 + uv. FastAPI, Anthropic SDK, SQLite, Playwright
   src/jobapp/
     sources.py     Greenhouse / Lever / Ashby collectors
     filters.py     keyword prefilters
+    links.py       One posting from a pasted link
     scoring.py     Opus fit assessment (structured output)
     tailoring.py   Sonnet resume + cover letter, plus the facts checker
     render.py      HTML templates -> PDF
@@ -83,6 +84,12 @@ uv run jobapp top                # print the best matches
 uv run jobapp check-companies    # verify every job board still resolves
 ```
 
+### Adding a job yourself
+
+Found something on LinkedIn or a company site? Paste its link into the box above the job list and click **Add job**. The job opens straight away. **Score now** checks the fit, and **Tailor now** writes the resume and cover letter whatever the score (it scores the job first if needed). Find these jobs again with the **Added by me** filter. Collecting never closes them.
+
+Greenhouse, Lever and Ashby links are read through their public APIs. For other sites, the app opens that one page without signing in and looks for the job details. LinkedIn and some other sites sometimes refuse, and then the form asks you to paste the title, company and description instead.
+
 ## Cost
 
 Collecting is free. Model costs scale with how many jobs you score.
@@ -110,7 +117,7 @@ Run `uv run jobapp check-companies` to confirm. Companies on Workday, iCIMS or t
 
 ## Privacy
 
-The repository is public, so personal data stays local. `.env`, `data/profile.yaml`, the database and generated PDFs are all gitignored. Job postings and your profile are sent only to the Anthropic API.
+The repository is public, so personal data stays local. `.env`, `data/profile.yaml`, the database and generated PDFs are all gitignored. Job postings and your profile are sent only to the Anthropic API. Adding a job by link opens that page from the computer running the app.
 
 ## Roadmap
 

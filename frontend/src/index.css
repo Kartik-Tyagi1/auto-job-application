@@ -129,3 +129,9 @@ button.danger { background: white; color: var(--low); border-color: #f5b5ae; }
 .draft p { margin: 0; }
 .yaml-head { display: flex; justify-content: space-between; align-items: center; }
 .yaml-editor { width: 100%; height: 72vh; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.45; }
+
+.add-job { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.add-job-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.add-job-row input { flex: 1 1 180px; min-width: 0; }
+.add-job .add-job-url { flex: 0 1 520px; }
+.add-job .banner { margin-bottom: 0; }
