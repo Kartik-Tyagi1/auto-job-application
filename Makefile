@@ -4,8 +4,7 @@ setup:            ## Install backend + frontend dependencies and the PDF browser
 	cd backend && uv sync && uv run playwright install chromium
 	cd frontend && npm install
 	@test -f .env || cp .env.example .env
-	@test -f data/profile.yaml || cp data/profile.example.yaml data/profile.yaml
-	@echo "Next: put your API key in .env and your details in data/profile.yaml"
+	@echo "Next: put your Anthropic API key in .env, then run: make build && make api"
 
 api:              ## API server on http://localhost:8000
 	cd backend && uv run jobapp serve --reload

@@ -113,7 +113,6 @@ def serve(port: int = 8000, reload: bool = False) -> None:
     """Start the API (and the built dashboard, if present) at http://localhost:8000."""
     import uvicorn
 
-    get_settings()
     uvicorn.run("jobapp.api:app", host="127.0.0.1", port=port, reload=reload)
 
 

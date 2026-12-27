@@ -145,3 +145,17 @@ def test_draft_profile_from_resume_endpoint(temp_db, monkeypatch):
     assert (temp_db.user_dir / "resumes" / "cv.pdf").exists()
     not_pdf = client.post("/api/profile/from-resume", files=[("files", ("cv.txt", b"hello", "text/plain"))])
     assert not_pdf.status_code == 400
+
+
+def test_serve_starts_before_anyone_is_added(data_root, monkeypatch):
+    """A fresh install has no users: you add the first one in the dashboard."""
+    import uvicorn
+    from typer.testing import CliRunner
+
+    from jobapp.cli import app as cli
+
+    started = []
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: started.append(args))
+    result = CliRunner().invoke(cli, ["serve"])
+    assert result.exit_code == 0, result.output
+    assert started
