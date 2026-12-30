@@ -135,6 +135,19 @@ Found something on LinkedIn or a company site? Paste its link into the box above
 
 Greenhouse, Lever and Ashby links are read through their public APIs. For other sites, the app opens that one page without signing in and looks for the job details. LinkedIn and some other sites sometimes refuse, and then the form asks you to paste the title, company and description instead.
 
+### Reaching out after you apply
+
+Mark a job as applied, then open its **Reach out** tab to contact someone at the company:
+
+1. **Check the posting for names** has Claude look for a named recruiter or contact and suggest the hiring manager's likely title.
+2. The **LinkedIn** buttons open people searches in your own browser. Add anyone who looks right. The app never reads LinkedIn profiles or searches itself.
+3. **Find recruiters** looks up work emails with [Hunter](https://hunter.io). This part is optional: put a free key (50 credits a month, about one per search) in `.env` as `HUNTER_API_KEY` and restart the server.
+4. **Draft messages** writes a short email, a LinkedIn note and a follow-up from your profile.
+
+You send everything yourself. Click **Mark as sent** and the dashboard reminds you to follow up after a week without a reply.
+
+People from Hunter work at the company, but may not be hiring for that role. Contact one or two people per job, not everyone.
+
 ## Cost
 
 Collecting is free. Model costs scale with how many jobs you score.
@@ -143,6 +156,7 @@ Collecting is free. Model costs scale with how many jobs you score.
 |---|---|---|
 | Score one job | Opus 5.6 ($4 / $20 per million input / output tokens) | about 3 to 5 cents |
 | Tailor one job | Sonnet 5.6 ($2 / $10 per million) | about 3 to 5 cents |
+| Check a posting for names, or draft messages to one person | Sonnet 5.6 | a cent or two each |
 
 How many jobs match depends on your filters. As an example, one New York security and software search matched about 1,100 postings on its first run, which would cost roughly $35 to $55 to score in full. Use `--limit`, or `JOBAPP_MAX_SCORE_PER_RUN` (150 by default), to spread that out. After that, daily runs only score new postings. Your profile is prompt-cached between calls, so repeated calls cost less. The dashboard shows token usage for each run.
 
@@ -162,7 +176,7 @@ Run `uv run jobapp check-companies` to confirm. Companies on Workday, iCIMS or t
 
 ## Privacy
 
-Your personal data stays on your computer. `.env` and everything under `data/users/` (profile, resumes, database and generated PDFs) are gitignored, so they won't end up in a commit or a fork. Job postings, your profile and any resume you upload are sent only to the Anthropic API. Adding a job by link opens that page from the computer running the app.
+Your personal data stays on your computer. `.env` and everything under `data/users/` (profile, resumes, database and generated PDFs) are gitignored, so they won't end up in a commit or a fork. Job postings, your profile and any resume you upload are sent only to the Anthropic API. Adding a job by link opens that page from the computer running the app. If you use Hunter, it sees the companies and names you look up, but not your profile. The people you add are saved only in your own database.
 
 ## Layout
 
@@ -176,6 +190,7 @@ backend/    Python 3.12 + uv. FastAPI, Anthropic SDK, SQLite, Playwright
     tailoring.py   Sonnet resume + cover letter, plus the facts checker
     render.py      HTML templates -> PDF
     pipeline.py    collect -> score -> tailor
+    outreach.py    Who to contact after applying, email lookup, message drafts
     api.py         HTTP API for the dashboard
     cli.py         `uv run jobapp ...`
 frontend/   React + TypeScript + Vite dashboard

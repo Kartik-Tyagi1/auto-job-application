@@ -135,3 +135,16 @@ button.danger { background: white; color: var(--low); border-color: #f5b5ae; }
 .add-job-row input { flex: 1 1 180px; min-width: 0; }
 .add-job .add-job-url { flex: 0 1 520px; }
 .add-job .banner { margin-bottom: 0; }
+
+/* Reaching out */
+button.link { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; }
+.outreach .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.outreach .row input { flex: 1 1 140px; min-width: 0; }
+.outreach .person { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef0f2; }
+.outreach .person > div { min-width: 0; overflow-wrap: anywhere; }
+.outreach .contact { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+.outreach .contact textarea, .outreach .contact input { width: 100%; }
+.outreach .field-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
+.outreach .over { color: var(--low); }
+.chip { text-decoration: none; }
+.tabs { flex-wrap: wrap; }

@@ -54,13 +54,35 @@ CREATE TABLE IF NOT EXISTS jobs (
     notes         TEXT,
     applied_at    TEXT,
     updated_at    TEXT NOT NULL,
-    manual        INTEGER NOT NULL DEFAULT 0     -- 1 when you added it from a link
+    manual        INTEGER NOT NULL DEFAULT 0,    -- 1 when you added it from a link
+    outreach_plan TEXT                           -- JSON: who the posting names, likely manager titles
 );
+CREATE TABLE IF NOT EXISTS contacts (            -- people you chose to reach out to about a job
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id        INTEGER NOT NULL REFERENCES jobs(id),
+    name          TEXT NOT NULL,
+    position      TEXT NOT NULL DEFAULT '',
+    email         TEXT NOT NULL DEFAULT '',
+    confidence    INTEGER,                       -- Hunter's 0-100 estimate that the email is right
+    verification  TEXT,
+    linkedin      TEXT,
+    draft         TEXT,                          -- JSON: subject, email, linkedin_note, follow_up
+    draft_warnings TEXT,                         -- JSON list
+    sent_at       TEXT,
+    followed_up_at TEXT,
+    replied_at    TEXT,
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contacts_job ON contacts(job_id);
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS jobs_score ON jobs(score);
 """
 
-JSON_COLUMNS = {"assessment", "tailored", "tailor_flags"}
+JSON_COLUMNS = {"assessment", "tailored", "tailor_flags", "outreach_plan"}
+CONTACT_JSON_COLUMNS = {"draft", "draft_warnings"}
+
+# Columns added since the first version, for databases created before them.
+ADDED_COLUMNS = {"manual": "INTEGER NOT NULL DEFAULT 0", "outreach_plan": "TEXT"}
 
 _lock = threading.Lock()
 
@@ -75,10 +97,10 @@ def _connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
-    # Databases created before jobs could be added by link.
-    if "manual" not in {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    for column in ADDED_COLUMNS.keys() - existing:
         try:
-            conn.execute("ALTER TABLE jobs ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} {ADDED_COLUMNS[column]}")
         except sqlite3.OperationalError as exc:  # another thread added it first
             if "duplicate column" not in str(exc):
                 raise
@@ -160,3 +182,43 @@ def update_job(conn: sqlite3.Connection, job_id: int, **fields: Any) -> None:
             fields[column] = json.dumps(fields[column])
     assignments = ", ".join(f"{column} = ?" for column in fields)
     conn.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*fields.values(), job_id))
+
+
+# --- People you reach out to ---------------------------------------------------------------
+
+
+def _contact(row: sqlite3.Row) -> dict[str, Any]:
+    data = dict(row)
+    for column in CONTACT_JSON_COLUMNS:
+        data[column] = json.loads(data[column]) if data[column] else None
+    return data
+
+
+def list_contacts(conn: sqlite3.Connection, job_id: int) -> list[dict[str, Any]]:
+    return [_contact(r) for r in conn.execute("SELECT * FROM contacts WHERE job_id = ? ORDER BY id", (job_id,))]
+
+
+def get_contact(conn: sqlite3.Connection, contact_id: int) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM contacts WHERE id = ?", (contact_id,)).fetchone()
+    return _contact(row) if row else None
+
+
+def add_contact(conn: sqlite3.Connection, job_id: int, contact: dict[str, Any]) -> None:
+    columns = ("name", "position", "email", "confidence", "verification", "linkedin")
+    conn.execute(
+        f"INSERT INTO contacts (job_id, created_at, {', '.join(columns)}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (job_id, now(), *(contact.get(c) for c in columns)),
+    )
+
+
+def update_contact(conn: sqlite3.Connection, contact_id: int, **fields: Any) -> None:
+    if not fields:
+        return
+    for column in CONTACT_JSON_COLUMNS & fields.keys():
+        fields[column] = json.dumps(fields[column])
+    assignments = ", ".join(f"{column} = ?" for column in fields)
+    conn.execute(f"UPDATE contacts SET {assignments} WHERE id = ?", (*fields.values(), contact_id))
+
+
+def delete_contact(conn: sqlite3.Connection, contact_id: int) -> None:
+    conn.execute("DELETE FROM contacts WHERE id = ?", (contact_id,))

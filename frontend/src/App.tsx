@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, setActiveUser } from './api'
+import { OutreachTab } from './Outreach'
 import type { FormEvent } from 'react'
 import type { AppConfig, JobDetail, JobSummary, RunStatus, Stats, Tailored, User } from './api'
 
@@ -15,6 +16,7 @@ function rangeParams(range: string, threshold: number): Record<string, string> {
   if (range === 'good') return { min_score: String(threshold) }
   if (range === 'scored') return { scored: 'true' }
   if (range === 'manual') return { manual: 'true' }
+  if (range === 'follow_up') return { follow_up: 'true' }
   if (range === 'unscored') return { scored: 'false' }
   if (range.includes('-')) {
     const [min, max] = range.split('-')
@@ -123,6 +125,15 @@ function JobsView() {
       {error && <div className="banner error">{error}</div>}
       {run && (run.running || run.messages.length > 0 || run.errors.length > 0) && <RunPanel run={run} />}
 
+      {!!stats?.follow_ups_due && filters.range !== 'follow_up' && (
+        <div className="banner">
+          {stats.follow_ups_due === 1 ? '1 job is' : `${stats.follow_ups_due} jobs are`} due a follow-up message.{' '}
+          <button className="link" onClick={() => setFilters({ status: '', track: '', q: '', range: 'follow_up' })}>
+            Show
+          </button>
+        </div>
+      )}
+
       <AddJob
         onAdded={(job) => {
           // Show the new job in the list as well as opening it.
@@ -156,6 +167,7 @@ function JobsView() {
         <select value={filters.range} onChange={(e) => setFilters({ ...filters, range: e.target.value })}>
           <option value="good">Good fits ({config?.apply_threshold ?? 80}+)</option>
           <option value="manual">Added by me</option>
+          <option value="follow_up">Follow-ups due{stats ? ` (${stats.follow_ups_due})` : ''}</option>
           <option value="scored">All scored</option>
           {SCORE_RANGES.map(([min, max]) => {
             const count = stats?.score_ranges[String(min)]
@@ -369,8 +381,10 @@ function RunPanel({ run }: { run: RunStatus }) {
   )
 }
 
-type Tab = 'fit' | 'resume' | 'cover' | 'edit' | 'posting'
-const TAB_LABEL: Record<Tab, string> = { fit: 'Fit', resume: 'Resume', cover: 'Cover letter', edit: 'Edit', posting: 'Posting' }
+type Tab = 'fit' | 'resume' | 'cover' | 'edit' | 'posting' | 'outreach'
+const TAB_LABEL: Record<Tab, string> = {
+  fit: 'Fit', resume: 'Resume', cover: 'Cover letter', edit: 'Edit', posting: 'Posting', outreach: 'Reach out',
+}
 
 function JobPanel(props: { id: number; config: AppConfig; onClose: () => void; onChange: () => void }) {
   const { id, config, onClose, onChange } = props
@@ -519,6 +533,8 @@ function JobPanel(props: { id: number; config: AppConfig; onClose: () => void; o
         ))}
 
       {tab === 'posting' && <pre className="posting">{job.description}</pre>}
+
+      {tab === 'outreach' && <OutreachTab job={job} config={config} onChange={onChange} />}
 
       <Notes job={job} onSave={(notes) => act('notes', () => api.update(id, { notes }))} />
     </aside>

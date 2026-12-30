@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
-from . import db, links, pipeline, users
+from . import db, links, outreach, pipeline, users
 from .config import REPO_ROOT, current_user, get_settings
 from .llm import LLMError
 from .profile import load_profile, parse_profile
@@ -41,6 +42,11 @@ USER_HEADER = "X-Jobapp-User"
 @app.exception_handler(LLMError)
 def _llm_error(_request: Request, exc: LLMError) -> JSONResponse:
     return JSONResponse({"detail": str(exc)}, status_code=502)
+
+
+@app.exception_handler(outreach.OutreachError)
+def _outreach_error(_request: Request, exc: outreach.OutreachError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=422)
 
 
 @app.middleware("http")
@@ -166,6 +172,15 @@ LIST_COLUMNS = (
 )
 
 
+# A message went out a week ago, with no reply and no follow-up, and the job is still waiting on an answer.
+FOLLOW_UP_DUE = """(status = 'applied' AND EXISTS (SELECT 1 FROM contacts c WHERE c.job_id = jobs.id
+    AND c.sent_at <= ? AND c.followed_up_at IS NULL AND c.replied_at IS NULL))"""
+
+
+def _follow_up_cutoff() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=outreach.FOLLOW_UP_DAYS)).isoformat(timespec="seconds")
+
+
 def _job_or_404(conn, job_id: int) -> dict[str, Any]:
     job = db.get_job(conn, job_id)
     if not job:
@@ -193,6 +208,7 @@ def config() -> dict[str, Any]:
         "scoring_model": settings.scoring_model,
         "tailoring_model": settings.tailoring_model,
         "has_api_key": settings.has_api_key,
+        "has_hunter_key": outreach.hunter_key() is not None,
         "profile_found": settings.profile_path.exists(),
         "statuses": db.STATUSES,
     }
@@ -236,11 +252,13 @@ def stats() -> dict[str, Any]:
         strong = conn.execute(
             "SELECT COUNT(*) FROM jobs WHERE score >= ? AND status NOT IN ('closed', 'skipped')", (threshold,)
         ).fetchone()[0]
+        follow_ups = conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {FOLLOW_UP_DUE}", (_follow_up_cutoff(),)).fetchone()[0]
     return {
         "by_status": by_status,
         "strong_matches": strong,
         "total": sum(by_status.values()),
         "unscored": unscored,
+        "follow_ups_due": follow_ups,
         # Score ranges 0-10, 11-20, ..., 91-100, keyed by their lower bound.
         "score_ranges": {("0" if b == 0 else str(b * 10 + 1)): buckets.get(b, 0) for b in range(10)},
     }
@@ -255,6 +273,7 @@ def list_jobs(
     track: str | None = None,
     q: str | None = None,
     manual: bool | None = None,
+    follow_up: bool = False,
     include_closed: bool = False,
 ) -> list[dict[str, Any]]:
     clauses, params = [], []
@@ -274,6 +293,9 @@ def list_jobs(
     if manual is not None:
         clauses.append("manual = ?")
         params.append(int(manual))
+    if follow_up:
+        clauses.append(FOLLOW_UP_DUE)
+        params.append(_follow_up_cutoff())
     if track:
         clauses.append("track = ?")
         params.append(track)
@@ -384,6 +406,140 @@ def job_pdf(job_id: int, kind: Literal["resume", "cover"]) -> FileResponse:
         raise HTTPException(404, "Not generated yet")
     return FileResponse(path, media_type="application/pdf", filename=Path(path).name,
                         content_disposition_type="inline")
+
+
+# --- Reaching out ----------------------------------------------------------------------
+
+
+def _outreach(job_id: int) -> dict[str, Any]:
+    with db.connect() as conn:
+        job = _job_or_404(conn, job_id)
+        contacts = db.list_contacts(conn, job_id)
+    cutoff = _follow_up_cutoff()
+    for contact in contacts:
+        waiting = contact["sent_at"] and not contact["followed_up_at"] and not contact["replied_at"]
+        contact["follow_up_due"] = bool(waiting and job["status"] == "applied" and contact["sent_at"] <= cutoff)
+    plan = job.get("outreach_plan")
+    return {"plan": plan, "searches": outreach.linkedin_searches(job["company"], plan), "contacts": contacts}
+
+
+@app.get("/api/jobs/{job_id}/outreach")
+def get_outreach(job_id: int) -> dict[str, Any]:
+    return _outreach(job_id)
+
+
+@app.post("/api/jobs/{job_id}/outreach/plan")
+def plan_outreach(job_id: int) -> dict[str, Any]:
+    """Read the posting for named people and the hiring manager's likely titles."""
+    with db.connect() as conn:
+        job = _job_or_404(conn, job_id)
+    plan, usage = outreach.make_plan(job)
+    pipeline.state_for().add_usage(usage)
+    with db.connect() as conn:
+        db.update_job(conn, job_id, outreach_plan=plan.model_dump())
+    return _outreach(job_id)
+
+
+class PeopleSearch(BaseModel):
+    department: outreach.Department
+    domain: str = ""
+
+
+@app.post("/api/jobs/{job_id}/outreach/search")
+def search_people(job_id: int, search: PeopleSearch) -> dict[str, Any]:
+    """People at the company, from Hunter. Only the ones you add are saved."""
+    with db.connect() as conn:
+        job = _job_or_404(conn, job_id)
+    return outreach.find_people(job["company"], search.domain, search.department)
+
+
+class NewContact(BaseModel):
+    name: str
+    position: str = ""
+    email: str = ""
+    confidence: int | None = None
+    verification: str | None = None
+    linkedin: str | None = None
+    domain: str = ""
+    find_email: bool = False
+
+
+@app.post("/api/jobs/{job_id}/contacts")
+def add_contact(job_id: int, new: NewContact) -> dict[str, Any]:
+    contact = new.model_dump(exclude={"domain", "find_email"})
+    for key in ("name", "position", "email"):
+        contact[key] = contact[key].strip()
+    contact["linkedin"] = outreach.linkedin_profile(new.linkedin)
+    if not contact["name"]:
+        raise HTTPException(422, "Enter the person's name.")
+    with db.connect() as conn:
+        job = _job_or_404(conn, job_id)
+        names = {c["name"].lower() for c in db.list_contacts(conn, job_id)}
+    if contact["name"].lower() in names:
+        raise HTTPException(409, f"{contact['name']} is already on this job.")
+    found = None
+    if new.find_email and not contact["email"]:
+        found = outreach.find_email(job["company"], new.domain, contact["name"])
+        if found:
+            contact.update({**found, "position": contact["position"] or found["position"]})
+    with db.connect() as conn:
+        db.add_contact(conn, job_id, contact)
+    return {**_outreach(job_id), "email_found": bool(found)}
+
+
+def _contact_or_404(conn, contact_id: int) -> dict[str, Any]:
+    contact = db.get_contact(conn, contact_id)
+    if not contact:
+        raise HTTPException(404, "Contact not found")
+    return contact
+
+
+class ContactUpdate(BaseModel):
+    """Set sent, followed_up or replied to record when it happened, or to false to undo."""
+
+    email: str | None = None
+    draft: outreach.Draft | None = None
+    sent: bool | None = None
+    followed_up: bool | None = None
+    replied: bool | None = None
+
+
+@app.patch("/api/contacts/{contact_id}")
+def update_contact(contact_id: int, update: ContactUpdate) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    if update.email is not None:
+        # A corrected address no longer has Hunter's confidence behind it.
+        fields.update(email=update.email.strip(), confidence=None, verification=None)
+    if update.draft is not None:
+        fields["draft"] = update.draft.model_dump()
+    for name in ("sent", "followed_up", "replied"):
+        value = getattr(update, name)
+        if value is not None:
+            fields[f"{name}_at"] = db.now() if value else None
+    with db.connect() as conn:
+        contact = _contact_or_404(conn, contact_id)
+        db.update_contact(conn, contact_id, **fields)
+    return _outreach(contact["job_id"])
+
+
+@app.delete("/api/contacts/{contact_id}")
+def delete_contact(contact_id: int) -> dict[str, Any]:
+    with db.connect() as conn:
+        contact = _contact_or_404(conn, contact_id)
+        db.delete_contact(conn, contact_id)
+    return _outreach(contact["job_id"])
+
+
+@app.post("/api/contacts/{contact_id}/draft")
+def draft_messages(contact_id: int) -> dict[str, Any]:
+    with db.connect() as conn:
+        contact = _contact_or_404(conn, contact_id)
+        job = _job_or_404(conn, contact["job_id"])
+    draft, warnings, usage = outreach.write_draft(job, contact, _profile_or_400())
+    pipeline.state_for().add_usage(usage)
+    with db.connect() as conn:
+        db.update_contact(conn, contact_id, draft=draft, draft_warnings=warnings)
+    return _outreach(contact["job_id"])
 
 
 class RunRequest(BaseModel):

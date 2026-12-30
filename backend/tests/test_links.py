@@ -96,7 +96,7 @@ def test_collecting_never_closes_jobs_you_added(temp_db):
 def test_older_database_gets_the_new_column(tmp_path):
     path = tmp_path / "old.db"
     old_schema = db.SCHEMA.replace("updated_at    TEXT NOT NULL,\n", "updated_at    TEXT NOT NULL\n")
-    old_schema = "\n".join(line for line in old_schema.splitlines() if not line.strip().startswith("manual "))
+    old_schema = "\n".join(line for line in old_schema.splitlines() if not line.strip().startswith(("manual ", "outreach_plan ")))
     with sqlite3.connect(path) as conn:
         conn.executescript(old_schema)
         assert "manual" not in {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}

@@ -99,6 +99,7 @@ export interface AppConfig {
   scoring_model: string
   tailoring_model: string
   has_api_key: boolean
+  has_hunter_key: boolean
   profile_found: boolean
   statuses: string[]
 }
@@ -108,6 +109,7 @@ export interface Stats {
   strong_matches: number
   total: number
   unscored: number
+  follow_ups_due: number
   score_ranges: Record<string, number>
 }
 
@@ -119,6 +121,53 @@ export interface RunStatus {
   messages: string[]
   errors: string[]
   usage: Record<string, number>
+}
+
+export interface MessageDraft {
+  subject: string
+  email: string
+  linkedin_note: string
+  follow_up: string
+}
+
+export interface Person {
+  name: string
+  position: string
+  email: string
+  confidence?: number | null
+  verification?: string | null
+  linkedin?: string | null
+}
+
+export interface Contact extends Person {
+  id: number
+  draft: MessageDraft | null
+  draft_warnings: string[] | null
+  sent_at: string | null
+  followed_up_at: string | null
+  replied_at: string | null
+  follow_up_due: boolean
+}
+
+export interface Outreach {
+  plan: { people: Person[]; team: string; manager_titles: string[]; department: string } | null
+  searches: { label: string; url: string }[]
+  contacts: Contact[]
+}
+
+export interface PeopleFound {
+  organization: string | null
+  domain: string | null
+  people: Person[]
+  credits_used: string | null
+}
+
+export interface ContactChange {
+  email?: string
+  draft?: MessageDraft
+  sent?: boolean
+  followed_up?: boolean
+  replied?: boolean
 }
 
 export interface NewJob {
@@ -173,6 +222,16 @@ export const api = {
   tailor: (id: number) => request<JobDetail>(`/jobs/${id}/tailor`, { method: 'POST' }),
   saveTailored: (id: number, tailored: Tailored) =>
     request<JobDetail>(`/jobs/${id}/tailored`, { method: 'PUT', body: JSON.stringify(tailored) }),
+  outreach: (id: number) => request<Outreach>(`/jobs/${id}/outreach`),
+  planOutreach: (id: number) => request<Outreach>(`/jobs/${id}/outreach/plan`, { method: 'POST' }),
+  findPeople: (id: number, department: string, domain: string) =>
+    request<PeopleFound>(`/jobs/${id}/outreach/search`, { method: 'POST', body: JSON.stringify({ department, domain }) }),
+  addContact: (id: number, person: Person & { domain?: string; find_email?: boolean }) =>
+    request<Outreach & { email_found: boolean }>(`/jobs/${id}/contacts`, { method: 'POST', body: JSON.stringify(person) }),
+  updateContact: (id: number, change: ContactChange) =>
+    request<Outreach>(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  deleteContact: (id: number) => request<Outreach>(`/contacts/${id}`, { method: 'DELETE' }),
+  draftMessages: (id: number) => request<Outreach>(`/contacts/${id}/draft`, { method: 'POST' }),
   run: (stages: string[]) => request<{ started: boolean }>('/pipeline/run', { method: 'POST', body: JSON.stringify({ stages }) }),
   runStatus: () => request<RunStatus>('/pipeline/status'),
   pdfUrl: (id: number, kind: 'resume' | 'cover', version?: string | null) =>
